@@ -13,6 +13,8 @@ uv run --no-project --with numpy --with rasterio --with pillow python scripts/te
 
 批量加速只需 NumPy。Copernicus、GeoTIFF、分类水体和 Sentinel-2 切片用 NumPy 与 Rasterio。拼图输出 PNG 才用 Pillow。可把示例末尾的 `scripts/terrain.py check` 换为其他脚本及参数，或在已有虚拟环境用 `python3 -m pip install numpy rasterio pillow`，只选用得上的包。可选库对 Python 版本的要求可能更高。
 
+[输电塔几何搜索](towers.md)可直接读 Overpass JSON、GeoJSON 或已有线路库。仅从 `.osm.pbf` 提取线路需要 `osmium>=4`，可用 `terrain.py check` 查版本。
+
 ## 方向、距离和视角 · geo.py
 
 输入一律按 **纬度 经度**，北纬东经为正，单位为度、米。方位以真北为 0°，顺时针到东为 90°。先统一坐标系，尤其注意大陆地图的[坐标差异](maps.md)。球面大圆近似，忽略坡度、遮挡和地球椭球率。多位小数方便计算，不代表机位精度。

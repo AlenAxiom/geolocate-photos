@@ -39,6 +39,8 @@ python3 scripts/overpass.py --input runways.json --format kml -o runways.kml
 
 ## 修改范围、标签和结果
 
+同一排输电塔有三座以上可量横坐标时，[towers.py](towers.md) 可直接搜索 `out geom` 返回的 `power=line` 和 `power=minor_line` 折线。只有散点的塔位模板没有相邻顺序。公共服务不可用时也可用 `powerlines.py` 提取离线 PBF。
+
 若线要素本身就是候选机位所在的道路、索道或岸界，[sites.py 和 scan.py](scan.md) 能沿 `out geom` 导出的 GeoJSON 按米采样。关系的各段保持分开，`out center` 给出的包围框中心无法还原折线。水系模板还包含河道中心线，想只查水体边界时可单独查询 `natural=water`。
 
 ```sh

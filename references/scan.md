@@ -55,6 +55,8 @@ python3 scripts/scan.py --features ways.geojson --spacing-m 100 --points ridge.c
 
 ## terrain.py
 
+高程来源也可写成 `--source`，例如 `terrain.py sample --point 0 0 --source terrarium`。`horizon.py profile/match`、`scan.py` 和 [towers.py](towers.md) 都接受这个别名，其中 `towers.py` 只在显式指定来源时查高程。
+
 ```sh
 python3 scripts/terrain.py check
 python3 scripts/terrain.py sample --point 35.52 138.74 --point 35.3606 138.7274 --dem cop90

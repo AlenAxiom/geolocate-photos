@@ -10,6 +10,7 @@ import urllib.request
 from collections import OrderedDict
 from http.client import HTTPException
 from importlib import import_module
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import geo
@@ -29,9 +30,12 @@ def optional(name):
 
 def check():
     report = {"python": sys.version.split()[0], "executable": sys.executable}
-    for name in ("numpy", "rasterio", "PIL"):
+    for name in ("numpy", "rasterio", "PIL", "osmium"):
         try:
-            report[name] = optional(name).__version__
+            module = optional(name)
+            report[name] = getattr(module, "__version__", None) or version(name)
+        except PackageNotFoundError:
+            report[name] = "可加载，版本未知"
         except ValueError as exc:
             report[name] = str(exc)
     for name in ("ffmpeg", "exiftool", "uv"):

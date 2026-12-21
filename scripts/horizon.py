@@ -573,9 +573,10 @@ def add_fit_args(p):
     p.add_argument("--svg", type=Path, help="将最佳候选曲线和观察点叠在新的 SVG 中，不包含原图")
 
 
-def add_dem_args(p, scan=False):
-    p.add_argument("--dem", default="terrarium", metavar="SOURCE",
-                   help="terrarium（默认）、cop90、cop30 或本地 GeoTIFF 路径。后三种需 NumPy 和 Rasterio")
+def add_dem_args(p, scan=False, optional=False):
+    default = "默认不查高程，在线源会请求瓦片" if optional else "默认 terrarium"
+    p.add_argument("--dem", "--source", default=None if optional else "terrarium", metavar="SOURCE",
+                   help=f"terrarium、cop90、cop30 或本地 GeoTIFF。{default}。后三种需 NumPy 和 Rasterio")
     p.add_argument("--zoom", type=int, default=10 if scan else 11, help="仅 Terrarium 瓦片级别，默认 %(default)s")
     p.add_argument("--cache", type=Path, help="缓存目录，Terrarium 按 z/x/y.png，Copernicus 按来源分子目录")
     p.add_argument("--offline", action="store_true", help="仅用本地 DEM 或已有缓存，缺瓦片即报错")

@@ -1,0 +1,551 @@
+#!/usr/bin/env python3
+"""用免密钥的 AWS Terrarium 地形瓦片计算天际线，提取剪影或按山脊像素给候选机位打分。"""
+import argparse
+import csv
+import json
+import math as m
+import os
+import struct
+import sys
+import tempfile
+import urllib.request
+import zlib
+from array import array
+from http.client import HTTPException
+from pathlib import Path
+
+import geo
+
+SOURCE = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
+CREDIT = "https://registry.opendata.aws/terrain-tiles/"
+CACHE = Path(os.getenv("XDG_CACHE_HOME") or Path.home()/".cache")/"geolocate-photos"/"terrarium"
+MERCATOR_LIMIT = 85.0511287798
+
+
+def read_limited(stream, limit):
+    data = stream.read(limit+1)
+    if len(data) > limit:
+        raise ValueError("PNG 文件过大，请缩小图片或检查瓦片内容")
+    return data
+
+
+def png(data, tile=False):
+    """Decode non-interlaced 8-bit PNGs. Check dimensions before inflating."""
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("未收到 PNG。照片可先用 prepare.py 转为 PNG")
+    pos = 8
+    payload = bytearray()
+    header = None
+    while pos+12 <= len(data):
+        n, kind = struct.unpack_from(">I4s", data, pos)
+        end = pos+8+n
+        if end+4 > len(data) or zlib.crc32(data[pos+4:end]) != int.from_bytes(data[end:end+4], "big"):
+            raise ValueError("PNG 数据损坏或截断")
+        if kind == b"IHDR" and n == 13 and pos == 8:
+            header = struct.unpack_from(">2I5B", data, pos+8)
+        elif kind == b"IDAT":
+            payload.extend(data[pos+8:end])
+        elif kind == b"IEND":
+            break
+        pos = end+4
+    else:
+        raise ValueError("PNG 缺少结束块")
+    if not header:
+        raise ValueError("PNG 缺少图像头")
+    w, h, depth, color, compression, filt, interlace = header
+    channels = {0: 1, 2: 3, 4: 2, 6: 4}.get(color)
+    if depth != 8 or not channels or compression or filt or interlace:
+        raise ValueError("仅支持非交错 8 位灰度、RGB 或带透明通道的 PNG，可用 prepare.py 转换")
+    if tile and (w != 256 or h != 256 or channels < 3):
+        raise ValueError("Terrarium 瓦片应为 256×256 RGB 或 RGBA")
+    if min(w, h) < 1 or w*h > 24_000_000:
+        raise ValueError("PNG 图片尺寸无效或超过 2400 万像素")
+    stride = w*channels
+    size = h*(stride+1)
+    decoder = zlib.decompressobj()
+    try:
+        raw = decoder.decompress(payload, size+1)
+    except zlib.error as exc:
+        raise ValueError("PNG 压缩数据损坏") from exc
+    if len(raw) != size or not decoder.eof or decoder.unused_data:
+        raise ValueError("PNG 解压长度与尺寸不符")
+
+    def rows():
+        previous = bytearray(stride)
+        for i in range(0, size, stride+1):
+            mode = raw[i]
+            row = bytearray(raw[i+1:i+1+stride])
+            if mode > 4:
+                raise ValueError("PNG 行过滤器无效")
+            if mode:
+                for j, value in enumerate(row):
+                    left = row[j-channels] if j >= channels else 0
+                    up = previous[j]
+                    if mode == 1:
+                        prediction = left
+                    elif mode == 2:
+                        prediction = up
+                    elif mode == 3:
+                        prediction = (left+up)//2
+                    else:  # Paeth
+                        corner = previous[j-channels] if j >= channels else 0
+                        a, b = abs(up-corner), abs(left-corner)
+                        c = abs(left+up-2*corner)
+                        prediction = left if a <= b and a <= c else (up if b <= c else corner)
+                    row[j] = (value+prediction) & 255
+            previous = row
+            yield row
+    return w, h, channels, rows()
+
+
+def elevations(data):
+    _, _, channels, rows = png(data, tile=True)
+    heights = array("f")
+    for row in rows:
+        if channels == 4 and min(row[3::4]) != 255:
+            raise ValueError("瓦片包含透明区域，无法确定高程")
+        heights.extend(r*256+g+b/256-32768 for r, g, b in
+                       zip(row[::channels], row[1::channels], row[2::channels]))
+    return heights
+
+
+class Terrain:
+    def __init__(self, zoom=11, cache=CACHE, offline=False, timeout=15, max_tiles=128):
+        if not (0 <= zoom <= 15 and 0 < timeout <= 300 and max_tiles > 0):
+            raise ValueError("缩放级别须为 0–15，超时须为 0–300 秒，瓦片上限须为正")
+        self.zoom, self.cache, self.offline = zoom, cache, offline
+        self.timeout, self.max_tiles = timeout, max_tiles
+        self.tiles = {}
+        self.downloads = 0
+
+    def tile(self, x, y):
+        key = x % (1 << self.zoom), y
+        if key in self.tiles:
+            return self.tiles[key]
+        if len(self.tiles) >= self.max_tiles:
+            raise ValueError("超过 --max-tiles 上限，请缩小范围、降低 --zoom 或按需调高上限")
+        name = f"{self.zoom}/{key[0]}/{y}.png"
+        path = self.cache/name
+        if path.is_file():
+            try:
+                with path.open("rb") as stream:
+                    heights = elevations(read_limited(stream, 1 << 20))
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"缓存瓦片 {path} 读取失败，请检查文件或更换 --cache。{exc}") from exc
+        else:
+            if self.offline:
+                raise ValueError(f"--offline 缺少瓦片 {path}，请补齐缓存或允许联网后重试")
+            url = f"{SOURCE}/{name}"
+            try:
+                with urllib.request.urlopen(url, timeout=self.timeout) as stream:
+                    data = read_limited(stream, 1 << 20)
+                heights = elevations(data)
+            except (OSError, ValueError, HTTPException) as exc:
+                raise ValueError(f"无法取得地形瓦片 {url}。{exc}。可重试或用 --offline 和已有缓存") from exc
+            path.parent.mkdir(parents=True, exist_ok=True)
+            # Never expose a partial download as a valid cache entry.
+            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+                temporary = Path(tmp.name)
+                try:
+                    tmp.write(data)
+                    tmp.close()
+                    temporary.replace(path)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            self.downloads += 1
+        self.tiles[key] = heights
+        return heights
+
+    def sample(self, lat, lon):
+        if not -MERCATOR_LIMIT <= lat <= MERCATOR_LIMIT:
+            raise ValueError("采样点超出 Web Mercator 瓦片纬度范围（约 ±85.05°）")
+        size = 256 << self.zoom
+        # Coordinates describe pixel centres. Interpolate across tile edges,
+        # including the antimeridian, without wrapping at the poles.
+        x = size*((lon+180)/360) - .5
+        y = size*(1-m.asinh(m.tan(m.radians(lat)))/m.pi)/2 - .5
+        y = max(0, min(size-1, y))
+        ix, iy = m.floor(x), m.floor(y)
+        tx, col = divmod(ix, 256)
+        ty, row = divmod(iy, 256)
+        fx, fy = x-ix, y-iy
+        data = self.tile(tx, ty)
+        i = row*256+col
+        if col < 255 and row < 255:
+            a, b, c, d = data[i], data[i+1], data[i+256], data[i+257]
+        else:
+            tx2, col2 = divmod(ix+1, 256)
+            ty2, row2 = divmod(min(size-1, iy+1), 256)
+            a, b = data[i], self.tile(tx2, ty)[row*256+col2]
+            c = self.tile(tx, ty2)[row2*256+col]
+            d = self.tile(tx2, ty2)[row2*256+col2]
+        return (a+(b-a)*fx)*(1-fy) + (c+(d-c)*fx)*fy
+
+
+def extract(path, stride, band, contrast, dark_sky, columns=None):
+    """Strongest signed change of two-row mean luminance per sampled column."""
+    with path.open("rb") as stream:
+        width, height, channels, rows = png(read_limited(stream, 96 << 20))
+    top, bottom = band or (0, height)
+    if not (stride > 0 and 0 < contrast <= 255 and 0 <= top < bottom <= height and bottom-top >= 4):
+        raise ValueError("步长应为正，亮度差为 1–255，--band 至少含图内 4 行")
+    left, right = columns or (0, width)
+    if not 0 <= left < right <= width:
+        raise ValueError("--columns 需要图内递增的起止列")
+    columns = range(left, right, stride)
+    best = [(0, None) for _ in columns]
+    window = []
+    for y, row in enumerate(rows):
+        if y < top or y >= bottom:
+            continue
+        if channels < 3:
+            values = [row[x*channels] for x in columns]
+        else:
+            values = [(299*row[i]+587*row[i+1]+114*row[i+2])/1000
+                      for i in range(left*channels, right*channels, channels*stride)]
+        window.append(values)
+        if len(window) < 4:
+            continue
+        for i, (a, b, c, d) in enumerate(zip(*window)):
+            strength = (a+b-c-d)/(-2 if dark_sky else 2)
+            if strength > best[i][0]:
+                best[i] = strength, y-1
+        window.pop(0)
+    points = [(x, y) for x, (strength, y) in zip(columns, best) if strength >= contrast]
+    if not points:
+        raise ValueError("未检测到明暗边界，可检查 --band、--dark-sky、--contrast 或手工给点")
+    return width, height, points
+
+
+def grid(start, end, step, circular=False):
+    if not all(map(m.isfinite, (start, end, step))) or step <= 0:
+        raise ValueError("范围须为有限数且步长为正")
+    if circular:
+        if abs(end-start) > 360:
+            raise ValueError("方位范围不可超过一圈")
+        if end < start:
+            end += 360
+    if end < start or (end-start)/step > 100000:
+        raise ValueError("范围应递增，单个维度请控制在十万个步长以内")
+    n = m.floor((end-start)/step + 1.e-9)
+    if circular and n*step >= 360-1.e-9:
+        n -= 1
+    return [start+i*step for i in range(n+1)]
+
+
+def trace(terrain, site, eyes, angles, distances, refraction):
+    """Sample great-circle rays. Each result is (maximum slope, range, height)."""
+    if not 0 <= refraction < 1:
+        raise ValueError("折射系数须在 [0, 1) 内，设为 0 仅计算地球曲率")
+    effective = geo.R/(1-refraction)
+    # Effective Earth model: vertical and horizontal components relative to
+    # the observer's tangent plane. The half-angle form avoids cancellation.
+    steps = [(d, 2*m.sin(d/(2*effective))**2, m.sin(d/effective)) for d in distances]
+    profiles = [[] for _ in eyes]
+    for az in angles:
+        peaks = [(-m.inf, 0, 0)]*len(eyes)
+        for d, drop, sine in steps:
+            z = terrain.sample(*geo.project(site, az, d))
+            vertical = z-(effective+z)*drop
+            horizontal = (effective+z)*sine
+            for i, eye in enumerate(eyes):
+                slope = (vertical-eye)/horizontal
+                if slope > peaks[i][0]:
+                    peaks[i] = slope, d, z
+        for profile, peak in zip(profiles, peaks):
+            profile.append(peak)
+    return profiles
+
+
+def parse_points(stream):
+    points = []
+    for line, fields in enumerate(csv.reader(stream), start=1):
+        if not fields or (not points and [f.strip().lower() for f in fields] == ["x", "y"]):
+            continue
+        try:
+            x, y = map(float, fields)
+        except ValueError as exc:
+            raise ValueError(f"第 {line} 行需要两个逗号分隔的像素坐标 x,y") from exc
+        points.append((x, y))
+    return points
+
+
+def observation(args):
+    if args.point:
+        points = args.point
+    elif args.points == "-":
+        points = parse_points(sys.stdin)
+    else:
+        with Path(args.points).open(encoding="utf-8-sig", newline="") as stream:
+            points = parse_points(stream)
+    if len(points) < 3 or len({x for x, _ in points}) != len(points):
+        raise ValueError("请提供至少 3 个不同横坐标的山脊点，每列取一个点")
+    if not (0 < args.width and all(0 <= x <= args.width and 0 <= y < m.inf for x, y in points)):
+        raise ValueError("图宽须为正，x 在 0 和图宽之间，y 为非负有限数")
+    return sorted(points)
+
+
+def search_grid(values, circular):
+    if len(values) == 1:
+        values = [values[0], values[0], 1]
+    if len(values) != 3:
+        raise ValueError("--heading 和 --fov 各填单个值，或起点、终点、步长三个数")
+    if not circular and not 0 < values[0] <= values[1] < 180:
+        raise ValueError("水平视场角须在 0 和 180 度之间")
+    return grid(*values, circular=circular)
+
+
+def angular_grid(headings, fovs, step):
+    # Compute the union of all fields once. Use an integral number of steps
+    # per turn so interpolation at true north agrees from either side.
+    start = min(headings) - max(fovs)/2
+    span = max(headings) - min(headings) + max(fovs)
+    n = m.ceil(360/step)
+    step = 360/n
+    return [start+i*step for i in range(min(n, m.ceil(span/step))+1)]
+
+
+def interpolator(angles, profile):
+    start, step = angles[0], angles[1]-angles[0]
+    slopes = [s for s, _, _ in profile]
+
+    def slope(az):
+        pos = (max(0, az-start) % 360)/step
+        i = min(int(pos), len(slopes)-2)
+        return slopes[i] + (pos-i)*(slopes[i+1]-slopes[i])
+    return slope
+
+
+def match_profile(points, width, headings, fovs, slope, max_tilt):
+    """Fit a horizontal line's row and small tilt, not an arbitrary vertical scale."""
+    centered = [x-width/2 for x, _ in points]
+    mean = sum(centered)/len(points)
+    centered_mean = [u-mean for u in centered]
+    spread = geo.dot(centered_mean, centered_mean)
+    limit = m.tan(m.radians(max_tilt))
+    best = None
+    for fov in fovs:
+        focal = geo.focal_px(width, fov)
+        rays = [(geo.pixel_offset(x, width, focal), m.hypot(u, focal), y)
+                for (x, y), u in zip(points, centered)]
+        for heading in headings:
+            # y grows down. In a level rectilinear view, an elevation of e
+            # rises f*tan(e)/cos(az-heading) pixels above the horizontal.
+            rows = [y+scale*slope(heading+offset) for offset, scale, y in rays]
+            tilt = max(-limit, min(limit, geo.dot(rows, centered_mean)/spread))
+            center_y = sum(rows)/len(rows)-tilt*mean
+            score = m.sqrt(sum((y-center_y-tilt*u)**2 for y, u in zip(rows, centered))/len(rows))
+            if best is None or score < best["rmse_px"]:
+                best = {"rmse_px": score, "heading_deg": heading, "fov_deg": fov, "focal_px": focal,
+                        "horizon_y": center_y, "horizon_slope": tilt, "tilt_deg": m.degrees(m.atan(tilt))}
+    return best
+
+
+def predicted(x, width, fit, slope):
+    focal = fit["focal_px"]
+    u = x-width/2
+    az = fit["heading_deg"] + geo.pixel_offset(x, width, focal)
+    y = fit["horizon_y"] + fit["horizon_slope"]*u - m.hypot(focal, u)*slope(az)
+    return az % 360, y
+
+
+def overlay(path, width, fit, points, slope):
+    curve = [(width*i/800, predicted(width*i/800, width, fit, slope)[1]) for i in range(801)]
+    low = m.floor(min(y for _, y in curve+points))-2
+    high = m.ceil(max(y for _, y in curve+points))+2
+
+    def sx(x):
+        return 66+920*x/width
+
+    def sy(y):
+        return 60+300*(y-low)/(high-low)
+
+    coords = " ".join(f"{sx(x):.2f},{sy(y):.2f}" for x, y in curve)
+    with path.open("x", encoding="utf-8") as out:
+        def write(line):
+            print(line, file=out)
+        write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 412" width="1020" height="412">')
+        write('<title>山脊拟合，蓝线为地形预测，橙点为照片采样。横纵轴单位为原图像素，纵轴单独缩放。</title>')
+        write('<rect width="1020" height="412" fill="white"/>')
+        write('<g font-family="sans-serif" fill="#243447" font-size="14">')
+        write(f'<text x="66" y="29">DEM / AWS Terrain Tiles  ·  {fit["heading_deg"] % 360:.2f}°'
+              f'  ·  FOV {fit["fov_deg"]:.2f}°  ·  RMSE {fit["rmse_px"]:.2f} px</text>')
+        write('<path d="M714 24h30" stroke="#146298" stroke-width="2"/><text x="752" y="29">DEM</text>')
+        write('<circle cx="840" cy="24" r="4" fill="#d24919"/><text x="852" y="29">Photo (x, y)</text>')
+        for i in range(5):
+            x, y = width*i/4, low+(high-low)*i/4
+            write(f'<path d="M66 {sy(y)}H986M{sx(x)} 60V360" stroke="#d8e1ec"/>')
+            write(f'<text x="57" y="{sy(y)+5}" text-anchor="end">{y:g}</text>')
+            write(f'<text x="{sx(x)}" y="386" text-anchor="middle">{x:g}</text>')
+        write(f'<polyline points="{coords}" fill="none" stroke="#146298" stroke-width="2"/>')
+        for x, y in points:
+            write(f'<circle cx="{sx(x):.2f}" cy="{sy(y):.2f}" r="3.5" fill="#d24919" stroke="white"/>')
+        write('</g></svg>')
+
+
+def match(args, terrain, distances):
+    points = observation(args)
+    headings, fovs = search_grid(args.heading, True), search_grid(args.fov, False)
+    if not 0 <= args.max_tilt <= 15:
+        raise ValueError("--max-tilt 须在 0–15 度之间")
+    if args.svg and args.svg.exists():
+        raise ValueError("SVG 已存在，请另选文件名")
+    angles = angular_grid(headings, fovs, args.step)
+    sites = [geo.point(*site) for site in args.candidate]
+    count = len(sites)*len(args.heights)
+    if len(points)*len(headings)*len(fovs)*count > 100_000_000:
+        raise ValueError("匹配网格过大，请增大搜索步长或缩小范围")
+    if len(angles)*len(distances)*count > 50_000_000:
+        raise ValueError("地形采样过密，请增大 --step 或 --step-m，或缩小范围")
+    ranking = []
+    winner = None
+    for site in sites:
+        ground = None if args.elevation else terrain.sample(*site)
+        eyes = args.heights if ground is None else [ground+h for h in args.heights]
+        profiles = trace(terrain, site, eyes, angles, distances, args.refraction)
+        for eye, profile in zip(eyes, profiles):
+            slope = interpolator(angles, profile)
+            fit = match_profile(points, args.width, headings, fovs, slope, args.max_tilt)
+            if winner is None or fit["rmse_px"] < winner[0]["rmse_px"]:
+                winner = fit, slope
+            row = dict(geo.coords(site), elevation_m=round(eye, 3),
+                       agl_m=None if ground is None else round(eye-ground, 3))
+            row.update(fit)
+            ranking.append(row)
+    best, slope = winner
+    ranking.sort(key=lambda r: r["rmse_px"])
+    for row in ranking:
+        row.update({key: round(row[key], 8) for key in best})
+        row["heading_deg"] %= 360
+    projected = []
+    for x, y in points:
+        az, prediction = predicted(x, args.width, best, slope)
+        projected.append({"x": x, "y": y, "azimuth_deg": round(az, 6) % 360,
+                          "predicted_y": round(prediction, 4), "residual_px": round(prediction-y, 4)})
+    if args.svg:
+        overlay(args.svg, args.width, best, points, slope)
+    warnings = []
+    if len(points) < 6 or points[-1][0]-points[0][0] < args.width/4:
+        warnings.append("点数少或横向覆盖窄，难以约束视场角和机位")
+    x0, y0 = points[0]
+    x1, y1 = points[-1]
+    if max(abs(y-y0-(x-x0)*(y1-y0)/(x1-x0)) for x, y in points) < 1:
+        warnings.append("采样轮廓接近直线，难以辨别朝向")
+    if len(ranking) > 1 and ranking[1]["rmse_px"]-ranking[0]["rmse_px"] < .5:
+        warnings.append("前两名误差相差不足半个像素，需独立地标核验")
+    if len(fovs) > 1 and best["fov_deg"] in (fovs[0], fovs[-1]):
+        warnings.append("最佳视场角位于网格边缘，可检查搜索范围")
+    return {"width": args.width, "ranking": ranking, "best_points": projected, "warnings": warnings}
+
+
+def profile(args, terrain, distances):
+    site = geo.point(args.lat, args.lon)
+    angles = grid(*args.azimuth, args.step, circular=True)
+    if len(angles)*len(distances) > 50_000_000:
+        raise ValueError("地形采样过密，请增大 --step 或 --step-m，或缩小范围")
+    ground = None if args.elevation else terrain.sample(*site)
+    eye = args.heights[0] + (ground or 0)
+    peaks, = trace(terrain, site, [eye], angles, distances, args.refraction)
+    rows = []
+    for az, (slope, distance, z) in zip(angles, peaks):
+        lat, lon = geo.project(site, az, distance)
+        rows.append({"azimuth_deg": round(az, 7) % 360, "elevation_deg": round(m.degrees(m.atan(slope)), 7),
+                     "distance_m": round(distance, 3), "terrain_m": round(z, 3),
+                     "ridge_lat": round(lat, 7), "ridge_lon": round(lon, 7)})
+    observer = dict(geo.coords(site), elevation_m=round(eye, 3),
+                    ground_m=None if ground is None else round(ground, 3))
+    return {"observer": observer, "profile": rows}
+
+
+def run(args):
+    if args.cmd == "extract":
+        w, h, points = extract(args.image, args.stride, args.band, args.contrast, args.dark_sky, args.columns)
+        return {"width": w, "height": h, "points": [{"x": x, "y": y} for x, y in points]}
+    args.heights = args.elevation or args.agl or [1.7]
+    if not all(m.isfinite(h) and (args.elevation is not None or h >= 0) for h in args.heights):
+        raise ValueError("高度须为有限数，离地高度非负")
+    if args.cmd == "profile" and len(args.heights) != 1:
+        raise ValueError("profile 每次计算一个高度，多高度打分可用 match")
+    if not 0 < args.min_km <= args.max_km <= 500:
+        raise ValueError("需要 0 < --min-km ≤ --max-km ≤ 500")
+    if not 0.01 <= args.step <= 90 or not 0 <= args.refraction < 1:
+        raise ValueError("--step 须为 0.01–90 度，--refraction 在 [0,1) 内")
+    distances = grid(args.min_km*1000, args.max_km*1000, args.step_m)
+    if distances[-1] < args.max_km*1000 - 1.e-6:
+        distances.append(args.max_km*1000)
+    terrain = Terrain(args.zoom, args.cache, args.offline, args.timeout, args.max_tiles)
+    result = (profile if args.cmd == "profile" else match)(args, terrain, distances)
+    result["dem"] = {"source": CREDIT, "zoom": args.zoom, "tiles": len(terrain.tiles),
+                     "downloaded": terrain.downloads, "refraction": args.refraction,
+                     "step_deg": args.step if args.cmd == "profile" else 360/m.ceil(360/args.step),
+                     "min_km": args.min_km, "max_km": args.max_km, "step_m": args.step_m}
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__+" 经纬度用 WGS84，先纬度后经度。默认联网只请求瓦片，不上传照片。")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    for name, desc in [
+        ("profile", "求各真方位上地形的最大仰角和遮挡点距离"),
+        ("match", "用照片山脊像素搜索镜头朝向和视场角，按纵向误差给机位和高度排序"),
+        ("extract", "从高对比 PNG 估读山脊点，输出可编辑的 x,y 表，完全离线"),
+    ]:
+        p = sub.add_parser(name, help=desc, description=desc+"。")
+        default = "csv" if name == "extract" else "json"
+        p.add_argument("--format", choices=("json", "csv"), default=default, help=f"标准输出格式，默认 {default}")
+        if name == "extract":
+            p.add_argument("image", type=Path, help="非交错的 8 位灰度或 RGB PNG，其他格式可用 prepare.py 转换")
+            p.add_argument("--stride", type=int, default=16, help="横向每隔多少像素取一列，默认 16")
+            p.add_argument("--band", nargs=2, type=int, metavar=("TOP", "BOTTOM"), help="只在两行之间找边界，不含下界")
+            p.add_argument("--columns", nargs=2, type=int, metavar=("LEFT", "RIGHT"), help="只看这段列区间，保留原图坐标，不含右界")
+            p.add_argument("--contrast", type=float, default=30, help="上下两侧最小平均亮度差，默认 30")
+            p.add_argument("--dark-sky", action="store_true", help="天空较暗、地面较亮时反转明暗关系")
+            continue
+        if name == "profile":
+            p.add_argument("lat", type=float, help="机位纬度")
+            p.add_argument("lon", type=float, help="机位经度")
+            p.add_argument("--azimuth", type=float, nargs=2, required=True, metavar=("START", "END"),
+                           help="真北顺时针范围。350 10 跨北，0 360 为整圈，同值只取一条视线")
+        else:
+            p.add_argument("--candidate", nargs=2, action="append", type=float, required=True,
+                           metavar=("LAT", "LON"), help="候选机位纬度、经度，可重复")
+            p.add_argument("--width", required=True, type=int, help="照片原宽，像素")
+            data = p.add_mutually_exclusive_group(required=True)
+            data.add_argument("--points", help="x,y 两列 CSV，可有表头。- 从标准输入读取")
+            data.add_argument("--point", type=float, nargs=2, action="append", metavar=("X", "Y"),
+                              help="照片上的山脊点，左上为原点。至少重复三次")
+            p.add_argument("--heading", nargs="+", required=True, type=float, metavar="DEG",
+                           help="镜头中心真方位，或起点 终点 步长，如 350 10 1")
+            p.add_argument("--fov", nargs="+", required=True, type=float, metavar="DEG",
+                           help="水平视场角，或起点 终点 步长，如 45 80 1")
+            p.add_argument("--max-tilt", type=float, default=3, help="水平线倾斜限度，默认 ±3 度，0 只拟合上下平移")
+            p.add_argument("--svg", type=Path, help="将最佳候选曲线和观察点叠在新的 SVG 中，不包含原图")
+        heights = p.add_mutually_exclusive_group()
+        heights.add_argument("--agl", type=float, action="append", help="相机高于 DEM 的米数，默认 1.7，match 可重复")
+        heights.add_argument("--elevation", type=float, action="append", help="直接指定相机海拔，米，match 可重复")
+        p.add_argument("--step", type=float, default=.25, help="方位采样间隔，默认 0.25 度")
+        p.add_argument("--min-km", type=float, default=.2, help="视线采样起点，默认 0.2 km")
+        p.add_argument("--max-km", type=float, default=20, help="视线采样终点，默认 20 km")
+        p.add_argument("--step-m", type=float, default=80, help="沿视线的距离间隔，默认 80 m")
+        p.add_argument("--refraction", type=float, default=1/7, help="大气折射系数，默认 1/7，设 0 仅算曲率")
+        p.add_argument("--zoom", type=int, default=11, help="Terrarium 瓦片级别，默认 11")
+        p.add_argument("--cache", type=Path, default=CACHE, help="本地瓦片目录，按 z/x/y.png 存放")
+        p.add_argument("--offline", action="store_true", help="仅用本地缓存，缺瓦片即报错")
+        p.add_argument("--timeout", type=float, default=15, help="单次请求超时，默认 15 秒")
+        p.add_argument("--max-tiles", type=int, default=128, help="一次最多读取的不同瓦片数，默认 128")
+    args = parser.parse_args()
+    try:
+        result = run(args)
+        if args.format == "csv":
+            rows = result[{"profile": "profile", "match": "ranking", "extract": "points"}[args.cmd]]
+            writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+        else:
+            print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+    except (OSError, ValueError, csv.Error, ArithmeticError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

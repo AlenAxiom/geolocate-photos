@@ -1,6 +1,6 @@
 # 本地量测与图片处理
 
-在技能根目录运行，或将 `scripts/` 换成绝对路径。Python 3.9+，无第三方 Python 包。各命令和子命令可加 `--help`。下列位置是计算样例。命令默认输出 JSON，`prepare.py` 只写新 PNG。地图数据见 [Overpass](overpass.md)，飞机见[航空工具](aviation.md)。
+从技能根目录运行。Python 3.9+，只用标准库，`prepare.py` 另需本机 FFmpeg。各命令和子命令可加 `--help`。下列位置是计算样例。多数命令默认输出 JSON。即使 Overpass 不可用，已有坐标仍可用 `geo.py`、`camera.py` 和 `sun.py` 离线核验，[山脊匹配](toolbox.md#horizonpy)可单独取高程瓦片或读缓存。
 
 ## 方向、距离和视角 · geo.py
 
@@ -30,9 +30,86 @@ python3 scripts/geo.py align 0 -2 0 -1 -2 0 -1 0 --max-km 250
 
 ```sh
 python3 scripts/geo.py view 0 0 0 1 -1 1 1 1 0 --fov 100
+python3 scripts/geo.py view 0 0 0 .01 -.005 .02 0 .01 .005 --fov 90 --width 1200
 ```
 
 相机纬经、镜头真方位，其后每对数是一个地标的纬经。返回各目标距离和 `right_positive_deg`，左负右正。已知**水平**视场角时加 `--fov`，输出水平投影位置 `x_fraction`。样例约为 0.081、0.919、0.5，分别在左、右、中。超出视野为 `null`。高楼挡山、镜头俯仰、鱼眼、全景展开和二次裁切均可能影响结果。未知视场角可只比符号和顺序。
+
+加 `--width` 直接给出 `x_px`，第二例三处地标应在第 300、600、900 像素附近。若有相机和地标的坐标却不知道朝向，可用下面的 `calibrate`。
+
+## camera.py
+
+### 太阳、桥塔或楼顶在第几列，对应哪个真方位
+
+```sh
+python3 scripts/camera.py pixel --width 1200 --heading 350 --fov 90 --x 0 600 900
+python3 scripts/camera.py pixel --width 1200 --heading 350 --focal35 18 --azimuth 305 350 16.565 170
+```
+
+第一例三个横坐标分别约为 305°、350°、16.565°。反查用 `--azimuth`，画外方向标为 `in_horizontal_fov=false`，背后方向的 `x_px` 为 `null`。若量的是太阳，可将结果与 `sun.py at` 的 `azimuth_deg` 对比，或传给 `sun.py times --azimuth` 查可行时段。
+
+坐标从原图左上边缘起，x 向右、y 向下，画面中心在图宽一半处。按近水平、无明显滚转的直线投影近似，角度与像素的关系为 `atan((x − 图宽/2) / 焦距像素)`。已知水平视场角用 `--fov`。只有 EXIF 的 35 mm 等效焦距时可用 `--focal35`，按横幅 36 mm 宽估算。竖拍、非 3:2 画幅、镜像、变形和裁切会改变对应关系。
+
+### 地标有地图坐标，又知道它在照片里的 x
+
+```sh
+python3 scripts/camera.py calibrate 0 0 --width 1200 \
+  --landmark .01 -.005 300 --landmark .01 .005 900
+python3 scripts/camera.py resect --width 1200 --fov 90 \
+  --landmark .01 -.005 300 --landmark .02 0 600 --landmark .01 .005 900
+python3 scripts/camera.py resect --width 1200 --fov-range 45 110 \
+  --landmark .01 -.005 300 --landmark .02 0 600 --landmark .01 .005 900 --landmark .012 .003 750
+```
+
+- 每个 `--landmark` 给纬度、经度、像素 x。机位已知时，`calibrate 纬度 经度` 用两处以上地标估计朝向和视场角。第一例应朝向真北，水平视场角约 90°。
+- 机位未知时，`resect` 用三处以上地标和已知视场角做后方交会。视场角也未知需要至少四处，可用 `--fov-range` 缩小范围。后两例机位都在 (0, 0) 附近。若只知道两对地标分别重叠，可用 `geo.py align`。
+- 输出 `heading_deg`、`fov_deg`、`focal_px`，附逐点预测值、预测减观测的残差和均方根误差 `rmse_px`、`rmse_deg`。交会以局部圆弧求初值，再用球面方位迭代，适合城市尺度。`position_m_per_px` 是各 x 独立扰动 1 像素标准差时机位的估计均方根位移，未含地图或镜头误差。
+- 地标挤在同一侧、与机位近乎共圆或刚好够解时，低误差也可能有多解。`alternatives` 列出找到的近似解，未保证搜尽。用分布较宽、距离不同的地标和留出的核验点更容易区分。
+
+### 已知路面或平台的距离，估计拍摄高度
+
+```sh
+python3 scripts/camera.py height --width 1200 --fov 90 --x 600 --y 700 --horizon-y 400 --distance 125
+```
+
+`--distance` 是相机垂足到目标的水平距离（米），`--y` 是目标行号，`--horizon-y` 是**同列的水平线**，不能直接拿山脊代替。示例沿光轴纵深 `depth_m` 为 125 米，`camera_above_target_m` 约 62.5 米。目标偏向边缘时，给出真实 x 可修正纵深。只适用于小俯仰、近景和近似水平的镜头。估楼层还需路面与楼底标高差、底商挑高、层高和编号，另可查[同朝向的窗外景观](maps.md)。
+
+## horizon.py
+
+### 从候选点看，哪段山脊会挡住视线
+
+```sh
+python3 scripts/horizon.py profile 31.24 121.50 --agl 20 --azimuth 270 300 --step 5 --max-km 5 --step-m 50
+python3 scripts/horizon.py profile 35.52 138.74 --elevation 850 --azimuth 140 220 --zoom 10 --min-km 3 --max-km 25 --format csv
+```
+
+`--agl` 加在 DEM 高程上，默认 1.7 米。`--elevation` 直接指定相机海拔（米）。`--azimuth 350 10` 可跨真北。每条射线给最大仰角 `elevation_deg`、对应地表距离 `distance_m`、地形海拔 `terrain_m` 和山脊经纬度。上海样例返回 7 行，第二例为富士山北侧的计算视点。按等效地球半径 `R/(1−k)` 计曲率与折射，`--refraction` 默认 1/7，设 0 可只算曲率。
+
+### 手选峰谷点，比较候选机位、朝向和视场角
+
+```sh
+python3 scripts/horizon.py match --candidate 35.52 138.74 --candidate 35.52 138.76 \
+  --width 1200 --heading 170 190 1 --fov 40 60 1 --zoom 10 --elevation 850 --min-km 3 --max-km 25 \
+  --point 0 468 --point 132 459 --point 255 445 --point 373 423 --point 487 384 --point 600 334 \
+  --point 713 322 --point 827 381 --point 945 413 --point 1068 437 --point 1200 446 --svg ridge.svg
+```
+
+这里用第一处视点的 DEM 模拟 11 个点并取整，便于核对程序能否找回 180° 朝向和 50° 视场角。真实照片可用至少三个不同列的 `--point X Y`，或代之以 `--points ridge.csv`（两列 x,y，可有表头，`-` 读标准输入）。保留原图宽度，跳过楼、树、云和太阳挡住的列。多取分散的峰谷，平直短段常有大量近似解。
+
+- `--heading` 和 `--fov` 可各给单值或“起点 终点 步长”，单位为度。每个 `--candidate` 给一处纬经。可重复 `--elevation` 或 `--agl`，比较各点在不同假设高度下的表现。`--min-km` 可略过近处地形，只检查远山。
+- `ranking` 按各机位、高度组合的最小纵向 `rmse_px` 排序，`best_points` 给首名逐点预测和残差。`--format csv` 只输出排名。`--svg` 把蓝色地形线和橙色观察点画在新文件中，纵轴单独放大，不含原图。只有观察点覆盖的区段参与评分。
+- 按视场角决定透视比例，另拟合水平线的上下平移和小幅倾斜（`--max-tilt` 默认 3°，0 可固定水平）。任意列的估计水平行号为 `horizon_y + horizon_slope × (x − 图宽/2)`，可交给 `camera.py height`。相似山脊、焦距和高度可能相互补偿，像素误差不能直接换算成定位精度或楼层。
+
+### 高对比剪影，想少选一些点
+
+```sh
+python3 scripts/prepare.py photo.jpg sky.png
+python3 scripts/horizon.py extract sky.png --columns 0 900 --band 300 500 --stride 20 --contrast 20 > ridge.csv
+```
+
+`extract` 离线读取非交错 8 位灰度或 RGB PNG。示例只取原图左侧 900 列、第 300 到 499 行，每隔 20 列取一次上下亮度差最大的边界，弱于阈值就跳过。天空较暗时可加 `--dark-sky`。输出默认是 CSV，`--format json` 还含图宽和图高。窗框、云边或路灯也会入选，可目视删去误点。
+
+**数据与缓存**　`profile` 和 `match` 默认从 [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) 取免密钥的 Terrarium 瓦片，请求会暴露瓦片范围，照片和点列留在本机。默认缓存在用户缓存目录的 `geolocate-photos/terrarium` 下，`--cache` 可指定目录，`--offline` 只读缓存。对外发布地形数据时按来源页核对署名。默认 `--zoom 11`、`--step 0.25` 度、`--step-m 80` 米。遮挡点落在距离边界时可改变采样范围。加密采样或提高缩放级别无法补出源数据缺失的山尖、楼顶、树冠和水面。
 
 ## 日照、暮光与反推 · sun.py
 
@@ -57,6 +134,12 @@ python3 scripts/sun.py latitudes -105 2026-03-21T12:00:00-07:00 --ratio 1.2 --sh
 
 ## 原图元数据 · exif.py
 
+需要试跑图片命令又没有原图时，可用 FFmpeg 在空闲文件名下创建一张 1200×800 的黑白剪影。它有一条位于第 400 行的边界，不含真实拍摄数据，也可试跑上面的 `extract` 示例。
+
+```sh
+ffmpeg -loglevel error -n -f lavfi -i 'color=white:s=1200x800,drawbox=x=0:y=400:w=iw:h=400:color=black:t=fill' -frames:v 1 photo.jpg
+```
+
 ```sh
 python3 scripts/exif.py photo.jpg
 python3 scripts/exif.py --builtin photo.jpg
@@ -79,3 +162,14 @@ python3 scripts/prepare.py clip.mp4 frame.png --time 12.5
 依赖 PATH 中的 [FFmpeg](https://ffmpeg.org/download.html)，只读取本地文件。`--time` 单位为秒，裁剪以解码后画面左上为原点，依次给 X、Y、宽、高。顺序为裁剪、水平翻转、调光、插值放大。裁剪越界、同名输出或缺依赖会报错。
 
 副本移除常见 EXIF 和文本块，但画面本身仍可能暴露隐私。保留原件，按有无周边地形、不同裁框与镜像分别试搜。插值、提亮和透视矫正无法恢复原本缺失的文字。用原件判断朝向和相对位置。
+
+## 查地图组合与机场方向
+
+```sh
+python3 scripts/overpass.py --template rail-motorway --bbox 35.0 116.1 35.1 116.2 --dry-run
+python3 scripts/runway.py number 02R --declination -5
+python3 scripts/runway.py heading 165 --error 20
+```
+
+- 照片里像是高铁桥跨高速时，[overpass.py](overpass.md) 可按南、西、北、东边界展开查询。`--dry-run` 只打印查询，不联网。去掉它可请求地图数据并导出候选交点，也可用 `--input` 读取已保存的 Overpass JSON。请求失败不能据此排除地点。
+- 跑道编号或磁航向可交给 [runway.py](aviation.md)。样例中 02R 在给定磁差下的名义真航向约 15°，另一例的磁航向 165° ±20° 对应编号 14–19。只用于照片判读，机场编号有取整和变更。

@@ -130,23 +130,52 @@ def circle(a, metres, steps):
             "properties": {"radius_m": metres, "center": coords(a)}}
 
 
-def view(a, heading, values, fov):
+def delta(az, heading):
+    return (angle(az) - angle(heading) + 180) % 360 - 180
+
+
+def focal_px(width, fov):
+    if not (0 < width < m.inf and 0 < fov < 180):
+        raise ValueError("图宽须为正，水平视场角须在 0 和 180 度之间")
+    ratio = 2*m.tan(m.radians(fov/2))
+    if ratio <= 0 or not m.isfinite(width/ratio):
+        raise ValueError("视场角过小，无法换算焦距")
+    return width/ratio
+
+
+def pixel_offset(x, width, focal):
+    return m.degrees(m.atan2(x-width/2, focal))
+
+
+def image_x(offset, width, focal):
+    # Rectilinear camera. Directions behind the image plane have no projection.
+    if abs(offset) >= 90:
+        return None
+    return width/2 + focal*m.tan(m.radians(offset))
+
+
+def view(a, heading, values, fov, width=None):
     if len(values) % 2:
         raise ValueError("每个目标都需要成对的纬度、经度")
-    if fov is not None and not 0 < fov < 180:
-        raise ValueError("水平视场角须在 0 和 180 度之间")
+    if width is not None and fov is None:
+        raise ValueError("--width 需要同时给出 --fov")
+    scale = 1 if width is None else width
+    if fov is not None:
+        focal = focal_px(scale, fov)
     output = []
     for i in range(0, len(values), 2):
         p = point(*values[i:i+2])
         az = bearing(a, p)
-        offset = (az-angle(heading)+180) % 360 - 180
+        offset = delta(az, heading)
         item = dict(coords(p), distance_m=round(distance(a, p), 2),
                     bearing_deg=round(az, 5) % 360, right_positive_deg=round(offset, 5))
         if fov is not None:
             visible = abs(offset) <= fov/2 + 1.e-10
             item["in_horizontal_fov"] = visible
-            item["x_fraction"] = (round(.5+.5*m.tan(m.radians(offset))/m.tan(m.radians(fov/2)), 5)
-                                  if visible else None)
+            x = image_x(offset, scale, focal) if visible else None
+            item["x_fraction"] = round(x/scale, 5) if x is not None else None
+            if width is not None:
+                item["x_px"] = round(x, 3) if x is not None else None
         output.append(item)
     return output
 
@@ -174,6 +203,7 @@ def main():
         if name == "view":
             p.add_argument("targets", type=float, nargs="+", metavar="LAT_LON", help="每个目标两个数，纬度在前")
             p.add_argument("--fov", type=float, help="水平视场角，假设水平、无滚转、直线投影镜头")
+            p.add_argument("--width", type=int, help="配合 --fov 返回目标像素 x。反推机位见 camera.py")
     v = parser.parse_args()
     try:
         if v.cmd in ("circle", "project", "view"):
@@ -183,7 +213,7 @@ def main():
             elif v.cmd == "project":
                 result = coords(project(a, v.az, v.metres))
             else:
-                result = view(a, v.az, v.targets, v.fov)
+                result = view(a, v.az, v.targets, v.fov, v.width)
         elif v.cmd == "align":
             a, b = point(v.near_lat1, v.near_lon1), point(v.near_lat2, v.near_lon2)
             ha = (bearing(a, point(v.far_lat1, v.far_lon1))+180) % 360

@@ -1,0 +1,3 @@
+interface:
+  display_name: "照片地理定位"
+  short_description: "结合地形、阴影、街景与地图查询推断照片或截图的拍摄地"

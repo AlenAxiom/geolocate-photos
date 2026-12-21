@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""用本机 FFmpeg 从图片或视频导出一张 PNG，可裁剪、镜像、提亮和放大。"""
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+
+def strip_metadata(png):
+    # Some FFmpeg builds copy frame side data despite -map_metadata -1.
+    result = bytearray(png[:8])
+    i = 8
+    while i+12 <= len(png):
+        size = int.from_bytes(png[i:i+4], "big")
+        kind = png[i+4:i+8]
+        end = i+size+12  # length + kind + payload + CRC
+        if end > len(png):
+            break
+        if kind not in (b"eXIf", b"tEXt", b"iTXt", b"zTXt", b"tIME"):
+            result.extend(png[i:end])
+        if kind == b"IEND":
+            return result
+        i = end
+    raise ValueError("FFmpeg 返回的 PNG 不完整")
+
+
+def filters(a):
+    # Reject rather than silently clamping a crop that goes past the right/bottom edge.
+    vf = ["format=rgb24"]
+    if a.crop:
+        x, y, w, h = a.crop
+        if min(x, y) < 0 or min(w, h) < 1:
+            raise ValueError("裁剪需要非负起点和正宽高")
+        vf.append(f"crop=w='if(gte(iw,{x+w}),{w},0)':h='if(gte(ih,{y+h}),{h},0)':x={x}:y={y}:exact=1")
+    if a.hflip:
+        vf.append("hflip")
+    if not (.1 <= a.gamma <= 5 and -1 <= a.brightness <= 1 and .1 <= a.contrast <= 3):
+        raise ValueError("gamma 范围 0.1–5，亮度 -1–1，对比度 0.1–3")
+    if (a.gamma, a.brightness, a.contrast) != (1, 0, 1):
+        vf.extend(["format=yuv444p",
+                   f"eq=gamma={a.gamma}:brightness={a.brightness}:contrast={a.contrast}"])
+    if not 1 <= a.scale <= 8:
+        raise ValueError("--scale 须为 1–8 的整数")
+    if a.scale != 1:
+        vf.append(f"scale=iw*{a.scale}:ih*{a.scale}:flags=lanczos")
+    return ",".join(vf)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__+" 只写新文件，顺序为解码、裁剪、翻转、调光、放大。")
+    p.add_argument("source", type=Path, help="本地图片或视频")
+    p.add_argument("dest", type=Path, help="另存为新的 .png 文件")
+    p.add_argument("--time", type=float, default=None, help="视频取帧时间，秒")
+    p.add_argument("--crop", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="左上角起算的像素坐标和宽高")
+    p.add_argument("--hflip", action="store_true", help="水平翻转")
+    p.add_argument("--gamma", type=float, default=1, help="大于 1 提亮暗部，默认 1")
+    p.add_argument("--brightness", type=float, default=0, help="亮度偏移，默认 0")
+    p.add_argument("--contrast", type=float, default=1, help="对比度，默认 1")
+    p.add_argument("--scale", type=int, default=1, help="Lanczos 插值倍率，默认 1")
+    a = p.parse_args()
+    program = shutil.which("ffmpeg")
+    if not program:
+        p.error("缺少 FFmpeg，请先从 https://ffmpeg.org/download.html 安装并加入 PATH")
+    if not a.source.is_file() or a.dest.suffix.lower() != ".png":
+        p.error("需要本地源文件和 .png 输出路径")
+    if a.dest.exists() or a.dest.is_symlink():
+        p.error("目标已存在，请改用新的输出路径")
+    cmd = [program, "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file,pipe"]
+    if a.time is not None:
+        if not 0 <= a.time < float("inf"):
+            p.error("取帧时间须为非负有限数")
+        cmd.extend(["-ss", str(a.time)])
+    try:
+        cmd.extend(["-i", str(a.source.resolve()), "-frames:v", "1", "-map_metadata", "-1",
+                    "-an", "-sn", "-vf", filters(a), "-c:v", "png", "-f", "image2pipe", "pipe:1"])
+        result = subprocess.run(cmd, capture_output=True, timeout=90)
+        if result.returncode or not result.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
+            detail = result.stderr.decode("utf-8", "replace").strip()[-400:]
+            raise ValueError("无法解码、裁剪越界或取帧超出时长。"+detail)
+        data = strip_metadata(result.stdout)
+        with a.dest.open("xb") as out:
+            out.write(data)
+    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+        p.error(str(exc))
+    print(f"已写入 {a.dest}。本图仅作识图副本，坐标、方向与元数据判断请回看原件。", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

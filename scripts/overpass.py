@@ -149,11 +149,11 @@ def convert(elements):
     return result
 
 
-def as_kml(features):
+def as_kml(features, title="OpenStreetMap", description=COPYRIGHT):
     root = ET.Element("kml", xmlns=KML)
     doc = ET.SubElement(root, "Document")
-    ET.SubElement(doc, "name").text = "OpenStreetMap"
-    ET.SubElement(doc, "description").text = COPYRIGHT
+    ET.SubElement(doc, "name").text = title
+    ET.SubElement(doc, "description").text = description
     for f in features:
         tags = f["properties"]
         pm = ET.SubElement(doc, "Placemark")

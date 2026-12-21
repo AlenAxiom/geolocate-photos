@@ -1,6 +1,17 @@
 # 本地量测与图片处理
 
-从技能根目录运行。Python 3.9+，只用标准库，`prepare.py` 另需本机 FFmpeg。各命令和子命令可加 `--help`。下列位置是计算样例。多数命令默认输出 JSON。即使 Overpass 不可用，已有坐标仍可用 `geo.py`、`camera.py` 和 `sun.py` 离线核验，[山脊匹配](toolbox.md#horizonpy)可单独取高程瓦片或读缓存。
+从技能根目录运行，Python 3.9+，各命令和子命令可加 `--help`。多数命令默认输出 JSON。即使 Overpass 不可用，已有坐标仍可用 `geo.py`、`camera.py` 和 `sun.py` 离线核验，[山脊匹配](toolbox.md#horizonpy)可单独取高程瓦片或读缓存。
+
+## 依赖与入口
+
+标准库能处理 Terrarium 高程、[网格与沿线扫描](scan.md)、[坐标换算、SVG 拼图和卫星影像检索](imagery.md)。`prepare.py` 另用 FFmpeg，ExifTool 可选。以下检测只读当前解释器，第二条示例用 uv 准备临时环境，可能下载依赖。
+
+```sh
+python3 scripts/terrain.py check
+uv run --no-project --with numpy --with rasterio --with pillow python scripts/terrain.py check
+```
+
+批量加速只需 NumPy。Copernicus、GeoTIFF、分类水体和 Sentinel-2 切片用 NumPy 与 Rasterio。拼图输出 PNG 才用 Pillow。可把示例末尾的 `scripts/terrain.py check` 换为其他脚本及参数，或在已有虚拟环境用 `python3 -m pip install numpy rasterio pillow`，只选用得上的包。可选库对 Python 版本的要求可能更高。
 
 ## 方向、距离和视角 · geo.py
 
@@ -76,6 +87,8 @@ python3 scripts/camera.py height --width 1200 --fov 90 --x 600 --y 700 --horizon
 
 ## horizon.py
 
+如果还没有具体候选点，[scan.py](scan.md) 接受区域、线、临水栅格或机位表。少量候选可直接用这里的 `match`，两者共用轮廓、朝向、视场与高度参数。
+
 ### 从候选点看，哪段山脊会挡住视线
 
 ```sh
@@ -96,7 +109,7 @@ python3 scripts/horizon.py match --candidate 35.52 138.74 --candidate 35.52 138.
 
 这里用第一处视点的 DEM 模拟 11 个点并取整，便于核对程序能否找回 180° 朝向和 50° 视场角。真实照片可用至少三个不同列的 `--point X Y`，或代之以 `--points ridge.csv`（两列 x,y，可有表头，`-` 读标准输入）。保留原图宽度，跳过楼、树、云和太阳挡住的列。多取分散的峰谷，平直短段常有大量近似解。
 
-- `--heading` 和 `--fov` 可各给单值或“起点 终点 步长”，单位为度。每个 `--candidate` 给一处纬经。可重复 `--elevation` 或 `--agl`，比较各点在不同假设高度下的表现。`--min-km` 可略过近处地形，只检查远山。
+- `--heading` 和 `--fov` 可各给单值、起止值（每度）或“起点 终点 步长”，如 `--heading 350 10 --fov 40 70 2`。每个 `--candidate` 给一处纬经。多高度可写 `--agl 2 10 20` 或 `--agl 2 --agl 10 --agl 20`，绝对海拔 `--elevation` 同理。`--min-km` 可略过近处地形，只检查远山。
 - `ranking` 按各机位、高度组合的最小纵向 `rmse_px` 排序，`best_points` 给首名逐点预测和残差。`--format csv` 只输出排名。`--svg` 把蓝色地形线和橙色观察点画在新文件中，纵轴单独放大，不含原图。只有观察点覆盖的区段参与评分。
 - 按视场角决定透视比例，另拟合水平线的上下平移和小幅倾斜（`--max-tilt` 默认 3°，0 可固定水平）。任意列的估计水平行号为 `horizon_y + horizon_slope × (x − 图宽/2)`，可交给 `camera.py height`。相似山脊、焦距和高度可能相互补偿，像素误差不能直接换算成定位精度或楼层。
 
@@ -110,6 +123,8 @@ python3 scripts/horizon.py extract sky.png --columns 0 900 --band 300 500 --stri
 `extract` 离线读取非交错 8 位灰度或 RGB PNG。示例只取原图左侧 900 列、第 300 到 499 行，每隔 20 列取一次上下亮度差最大的边界，弱于阈值就跳过。天空较暗时可加 `--dark-sky`。输出默认是 CSV，`--format json` 还含图宽和图高。窗框、云边或路灯也会入选，可目视删去误点。
 
 **数据与缓存**　`profile` 和 `match` 默认从 [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) 取免密钥的 Terrarium 瓦片，请求会暴露瓦片范围，照片和点列留在本机。默认缓存在用户缓存目录的 `geolocate-photos/terrarium` 下，`--cache` 可指定目录，`--offline` 只读缓存。对外发布地形数据时按来源页核对署名。默认 `--zoom 11`、`--step 0.25` 度、`--step-m 80` 米。遮挡点落在距离边界时可改变采样范围。加密采样或提高缩放级别无法补出源数据缺失的山尖、楼顶、树冠和水面。
+
+换一套高程可用 `--dem cop90`、`--dem cop30` 或 `--dem local.tif`。数据覆盖、下载量和 [terrain.py 单点查询](scan.md#terrainpy) 见扫描工具页。匹配输出里的 `ray_deg`、`distance_m`、`terrain_m` 来自最接近该列的一条采样射线，邻近射线可能被不同山体挡住。
 
 ## 日照、暮光与反推 · sun.py
 
@@ -166,7 +181,7 @@ python3 scripts/prepare.py clip.mp4 frame.png --time 12.5
 ## 查地图组合与机场方向
 
 ```sh
-python3 scripts/overpass.py --template rail-motorway --bbox 35.0 116.1 35.1 116.2 --dry-run
+python3 scripts/overpass.py --template rail-motorway --bbox 31.15 121.25 31.25 121.35 --dry-run
 python3 scripts/runway.py number 02R --declination -5
 python3 scripts/runway.py heading 165 --error 20
 ```

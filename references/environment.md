@@ -6,6 +6,8 @@
 
 只有一段可见的远山轮廓时，[horizon.py](toolbox.md#horizonpy) 能用手选的峰、谷像素或高对比剪影，在多个视点间比较仰角剖面。点列可跳过被建筑遮挡的区段，`--min-km` 可单独检验远景假设。
 
+范围大时，[scan.py](scan.md) 可直接按地形网格或水边候选比轮廓。水位随时间变化时，[imagery.py](imagery.md) 能按日期检索真彩色、近红外与分类图。月度水体图记录当月观测，不代表每一天的岸线。
+
 | 入口与地区 | 可以怎样查 | 能验证到什么程度 |
 |---|---|---|
 | [Google Earth Pro](https://www.google.com/earth/about/versions/) · 全球 | 沿候选道路放几组视点，分别下调高度，倾斜到与相片相近。用路径高程、标尺和历史影像比山口高度、两脊间距、河宽与岸线凹角。 | 看多个峰、鞍部、远峰从哪侧露出，以及前坡遮挡。高程网格可能削平小凸起，树冠、采石、库水位也会变。 |
@@ -15,6 +17,7 @@
 
 ## 太阳、云雪与风
 
+- **历史云带的时次**　[Himawari 实时与历史影像](https://himawari8.nict.go.jp/)点时间调日历，亚太区可见光图约每 10 分钟一幅，核对显示时区、昼夜和[可用范围](https://himawari8.nict.go.jp/himawari8-help.htm)。[maptiles.py](imagery.md) 的 MODIS 可看一天的区域背景，无法据此判断某一分钟是否见阳光。
 - **太阳与影子**　[SunCalc](https://www.suncalc.org/) 拖地图定位，改日期和时间，核方向线与路、山、岸的角度。时区和地面高差要另看。国内时刻表可比[紫金山天文台的定义](https://www.pmo.cas.cn/xwdt2019/kpdt2019/202203/t20220314_6389637.html)与[日出日落查询示例](https://richuriluo.256cha.com/beijing__richuriluo/)。需要反推时段或纬度看 [sun.py](toolbox.md)，日落后仍可能有余晖。
 - **全球历史云图**　[Zoom Earth HD](https://zoom.earth/maps/satellite-hd/) 选题面日期、时段和卫星图层，比较同日两个时段或邻日。高清影像按天更新，不能把卫星过境图读成指定分钟。[NASA Worldview](https://worldview.earthdata.nasa.gov/) 可按日选 Terra / Aqua MODIS 或 VIIRS 的 Corrected Reflectance (True Color)，切换传感器和日期比云缘与雪带。缺带、未成像和云层遮挡不同。白色既可能是雪也可能是云，可对照积雪产品和相邻日期的地形纹理。
 - **国内气象**　[中央气象台实况](https://www.nmc.cn/publish/observations/day-temperature/min.html)看逐日高低温、降水和卫星云图。更早的资料可从[风云卫星数据服务网](https://satellite.nsmc.org.cn/DataPortal/cn/data/detail.html)按卫星、产品与时次检索，或查[中国气象数据网](https://data.cma.cn/)，部分需要账户。确认时间是北京时间还是 UTC。

@@ -32,7 +32,7 @@
 
 | 入口及地区 | 输入 → 输出与容易误用之处 |
 |---|---|
-| [GBIF 物种检索](https://www.gbif.org/species/search) / [观测记录](https://www.gbif.org/occurrence/search) · 全球 | 俗名找候选学名，核同物异名，转地图筛有坐标、出现记录、年份、坐标精度和记录类型。对照[质量说明](https://training.gbif.org/en/data-use/data-quality)。园艺栽培、标本馆坐标和采样密度会改变点图，地图空白不等于物种缺席。 |
+| [GBIF 物种检索](https://www.gbif.org/species/search) / [观测记录](https://www.gbif.org/occurrence/search) · 全球 | 俗名找候选学名，核同物异名，转地图筛有坐标、出现记录、年份、坐标精度和记录类型。对照[质量说明](https://training.gbif.org/en/data-use/data-quality)。园艺栽培、标本馆坐标和采样密度会改变点图，地图空白不等于物种缺席。网页会拒绝脚本，[公开接口](https://techdocs.gbif.org/en/openapi/v1/occurrence)可直接查，如 `https://api.gbif.org/v1/occurrence/search?scientificName=Plumeria%20rubra&country=CN&hasCoordinate=true`。 |
 | [中国国家地理竹林资料](https://www.dili360.com/cng/article/p5350c3d64ef4430.htm) / [台湾农业知识网](https://kmweb.moa.gov.tw/subject/subject.php?id=61211&print=Y) · 中国大陆及台湾 | 查竹林、水稻、槟榔等分布，结合海拔、月份和连片规模排序。按县找农业统计，区分自然群落、产区、园林移植和消费习惯。 |
 | [道路交通标线国家标准检索](https://std.samr.gov.cn/search/stdPage?q=GB5768.3) · 中国大陆 | 查 GB 5768.3，对照拍摄年的适用版本与当地道路等级，再用车道分界线的实段和间隙估里程。视频被变速或当地标线不同则不能照搬长度。 |
 | [台湾大车队](https://www.55688.com.tw/investor-relations/company-info) / [高速公路局](https://www.freeway.gov.tw/Publish.aspx?cnid=1906&p=4619) · 台湾 | 用车身号码与品牌核服务地区，按路线图找山区国道，再用街景核混凝土护栏、温室与聚落。出租车可跨区域。 |

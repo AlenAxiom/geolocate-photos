@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1] / "references" / "queries"
 TEMPLATES = {f.stem: f for f in sorted(ROOT.glob("*.overpassql"))}
 DEFAULT_URL = "https://overpass-api.de/api/interpreter"
+ASIA_URL = "https://ovp.dresel.systems/api-as/interpreter"
 COPYRIGHT = "© OpenStreetMap contributors, ODbL https://www.openstreetmap.org/copyright"
 KML = "http://www.opengis.net/kml/2.2"
 
@@ -41,6 +42,10 @@ def brief(s):
     return " ".join(html.unescape(re.sub("<[^>]+>", " ", s)).split())[:500]
 
 
+def fallback(endpoint):
+    return "" if endpoint.startswith(ASIA_URL) else f"亚洲范围可加 --endpoint {ASIA_URL} 改用备用实例。"
+
+
 def fetch(query, endpoint, method, timeout, limit):
     url = urllib.parse.urlsplit(endpoint)
     if url.scheme not in ("http", "https") or not url.netloc or url.fragment:
@@ -62,9 +67,10 @@ def fetch(query, endpoint, method, timeout, limit):
         reason = brief(e.read(2048).decode("utf-8", "replace"))
         advice = {400: "检查 QL 语法", 429: "实例限流，请稍后再试",
                   504: "实例忙或超时，请缩小范围后再试"}.get(e.code, "检查服务状态或稍后再试")
-        raise ValueError(f"Overpass HTTP {e.code}，{advice}。{reason}") from e
+        switch = "" if e.code == 400 else fallback(endpoint)
+        raise ValueError(f"Overpass HTTP {e.code}，{advice}。{switch}{reason}") from e
     except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
-        raise ValueError(f"无法连接 Overpass ({url.hostname})，{e}。可用 --dry-run 导出查询或 --input 离线转换") from e
+        raise ValueError(f"无法连接 Overpass ({url.hostname})，{e}。{fallback(endpoint)}也可用 --dry-run 导出查询或 --input 离线转换") from e
 
 
 def decode(raw, limit):

@@ -2,7 +2,7 @@
 name: geolocate-photos
 description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁和机窗航拍。
 metadata:
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # 照片地理定位
@@ -11,7 +11,7 @@ metadata:
 
 ## 开始前先问用户
 
-在本机看图和检查环境可以先做。联网查证或安装任何东西之前，把下面两问合并成一次提问，等用户答复。任务里已经说明的不再重复问，同一任务沿用已有答复。
+在本机看图和检查环境可以先做。联网查证或安装任何东西之前，把下面几问合并成一次提问，等用户答复。任务里已经说明的不再重复问，同一任务沿用已有答复。
 
 **1. 是否允许上传图片来搜图？**
 
@@ -27,7 +27,12 @@ metadata:
 - **仅必要**　只装这张照片实际用得上的，用到时再装，并说明装了什么。
 - **不补齐**　不安装任何东西，用标准库和现有工具，说明因此受限的功能。
 
-Python 库装进独立虚拟环境，不改动系统 Python，命令见[依赖与入口](references/toolbox.md#依赖与入口)。用户没有答复或当前会话无法提问时，按“不上传”和“不补齐”继续，并在结果中注明。作为受派发的会话运行时，向派发者询问。
+**3. 是否允许用 Computer Use 打开浏览器？** GBIF 网页、JetPhotos、Tripadvisor、PADI、携程机票和[开放航迹网站](references/aviation.md#飞机身份与航迹)会拒绝脚本访问，在浏览器里通常能打开。当前环境没有 Computer Use 或类似的浏览器操作能力时省去此问。
+
+- **允许**　新开一个窗口，只搜索和阅读，用完关闭。不碰已有标签页，不登录、不下单、不提交表单，遇到验证码就停下交给用户。
+- **不允许**　跳过这些网站，用能直接访问的来源代替，并说明少查了什么。
+
+Python 库装进独立虚拟环境，不改动系统 Python，命令见[依赖与入口](references/toolbox.md#依赖与入口)。用户没有答复或当前会话无法提问时，按“不上传”“不补齐”和“不允许”继续，并在结果中注明。作为受派发的会话运行时，向派发者询问。
 
 ## 按线索选工具
 
@@ -40,7 +45,7 @@ Python 库装进独立虚拟环境，不改动系统 Python，命令见[依赖�
 | 从地标像素推机位和楼层 | [camera.py](references/toolbox.md#camerapy) 用 `pixel` 换算真方位，`calibrate` 标定镜头，`resect` 后方交会，`height` 估高差。可查[酒店窗景](references/maps.md) |
 | 楼群左右、远近共线、两条已知方位 | [geo.py](references/toolbox.md) 用 `view --fov --width` 预测横坐标，`align` 延长共线，`intersect` 求交，`distance` 量距 |
 | 太阳靠近山脊、可量影长或知道时刻 | [sun.py](references/toolbox.md) 用 `at` 核太阳方位，`events` 查晨昏，`times`、`latitudes` 反推时间或纬度 |
-| 多种地物相邻，如高铁桥跨高速、岸边有风机 | [Overpass 查询](references/overpass.md)，10 个模板，`overpass.py` 执行、筛交点、导出 GeoJSON 或 KML |
+| 多种地物相邻，如高铁桥跨高速、岸边有风机 | [Overpass 查询](references/overpass.md)，10 个模板，`overpass.py` 执行、筛交点、导出 GeoJSON 或 KML，默认服务器连不上时按报错提示加 `--endpoint` 换亚洲备用 |
 | 底图错位、卫星图量点、想看另一日期的水位或云雪 | [maptiles.py 与 imagery.py](references/imagery.md) 拼图、像素与坐标互查、WGS84 与 GCJ-02 对照，查 Sentinel-2、JRC 与逐日影像 |
 | 中国街景、反向识图、房产或旅行相册、社交实拍 | [地图与图像来源](references/maps.md)，含识图上传入口、时光机、搜索词和坐标系 |
 | 山脊、海岸、植被、云雪、季风 | [自然环境与专题数据](references/environment.md)，含模拟地平线、历史云图、气象与物种记录 |

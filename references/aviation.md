@@ -7,10 +7,11 @@
 | 线索与适用范围 | 输入和入口 | 输出与限制 |
 |---|---|---|
 | 机翼、涂装、机号残字 · 全球 | [Flightradar24 航司目录](https://www.flightradar24.com/data/airlines)选航司 → Fleet，例如[东航机队](https://www.flightradar24.com/data/airlines/mu-ces/fleet)。按机型展开注册号、MSN 和机龄，另用 [Planespotters](https://www.planespotters.net/airline/China-Eastern-Airlines) 或 [JetPhotos](https://www.jetphotos.com/) 对照同一架飞机在拍摄日附近的翼尖和涂装。 | 注册号会变更或再分配，机型相同可有不同翼尖。今日机队缺席不能排除旧照，机队总数也会变化。 |
-| 中国民航注册号 | 按 [中国民航局登记规则](https://www.caac.gov.cn/XXGK/XXGK/MHGZ/202612/t20261201_232154.html)查国籍与登记标志。可用 `?` 在草稿中标记缺位。可用看得清的字形、机型和航司筛列表，或在 FR24 搜几个具体候选。 | 保留字母与数字可能，不把 B 前缀单独当作出发地。区分机身注册号、航班号和 ICAO 呼号。 |
+| 中国民航注册号 | 按 [民用航空器国籍登记规定（2022 年修正）](https://xxgk.mot.gov.cn/gz/202208/W020220802378482532334.pdf)查国籍与登记标志。可用 `?` 在草稿中标记缺位。可用看得清的字形、机型和航司筛列表，或在 FR24 搜几个具体候选。 | 保留字母与数字可能，不把 B 前缀单独当作出发地。区分机身注册号、航班号和 ICAO 呼号。 |
 | 一架飞机某日飞过哪里 · 全球 | 在 [Flightradar24](https://www.flightradar24.com/) 按注册号或航班号查指定日期，进入单次飞行记录或[历史回放](https://www.flightradar24.com/blog/inside-flightradar24/playback-is-now-available-in-the-flightradar24-app/)。 | 核实际起降和航迹，查看界面标示的 UTC / 当地时区和跨日。覆盖有缺口，历史深度看[当前订阅说明](https://www.flightradar24.com/premium)，避免沿用旧视频中的天数和价格。 |
+| 免费查较早的航迹 · 全球 | [ADS-B Exchange](https://globe.adsbexchange.com/)、[adsb.lol](https://adsb.lol/)、[airplanes.live](https://globe.airplanes.live/) 或 [adsb.fi](https://globe.adsb.fi/)。先用 `https://hexdb.io/reg-hex?reg=注册号` 查 24 位地址，再打开 `https://globe.adsbexchange.com/?icao=地址&showTrace=年-月-日`，另三家可用相同参数。 | 可代替 Flightradar24 的付费历史。按 UTC 日期显示当天全部航段，点航迹读时刻、高度和航向。志愿者接收站覆盖不均，海上和部分地区会断线，同一天可换一家对照。航迹页拒绝脚本，需用浏览器。注册号会再分配，核对页面上的机型和航司。 |
 | 只知两地、日期或机型 | [携程机票](https://flights.ctrip.com/)、[航旅纵横](https://www.umetrip.com/)、[飞常准](https://www.variflight.com/) 或[航空公司官网](https://www.ceair.com/)按日期、方向和机场查班次、计划机型与实际承运航司。 | 共享航班可对应同一架飞机，临时换机、包机和季节班表会改变结果。片中航班列表品牌未确认。 |
-| 无人机视角与空域背景 | [DJI FlySafe](https://fly-safe.dji.com/)按国家和候选区域看相关图层。结合历史影像、拍摄日期、指北针和地标连线，分开判断各镜头。 | [厂商图层曾更新](https://www.dji.com/media-center/announcements/dji-expands-geo-system-update-to-remaining)，无法由当前显示证明当时的飞行状态、许可或与另一架飞机同一时刻在场。 |
+| 无人机视角与空域背景 | [DJI FlySafe](https://fly-safe.dji.com/)按国家和候选区域看相关图层。结合历史影像、拍摄日期、指北针和地标连线，分开判断各镜头。 | [厂商图层曾更新](https://viewpoints.dji.com/blog/geo-system-update)，无法由当前显示证明当时的飞行状态、许可或与另一架飞机同一时刻在场。 |
 
 **海陆侧与时间的用法**　BV1jC4y1273L 中，先用翼尖和机号残字筛选飞机，再回放拍摄日航迹，核对左右舷的海陆分布与海岬弧度。将回放的 UTC 换算到相机时区后，时间也与照片相符。这是原片验证，不能由一条今天的同号航线替代。跨国飞行要留出相机仍用出发地时区的可能。拍摄地表相对飞机有斜距，海岬坐标不能直接记成飞机坐标。
 
@@ -41,4 +42,4 @@ python3 scripts/runway.py filter runways.csv 165 --error 20 --prefix Z --magneti
 
 默认按任一端 `le_heading_degT` / `he_heading_degT` 的**真航向**匹配。`--magnetic` 改从两端 `le_ident` / `he_ident` 的编号估算磁航向。结果给机场、相符端、表中可用的端点和长度（英尺），跳过已标关闭的跑道，`skipped_ends` 表示无法判读的端数。代码前缀 Z 只是粗筛，不能等同国别。若只知道无向轴且表里缺一端，再按相反方向试一次。
 
-中国民航机场分布可参考[民航局年度报告的机场分布页](https://www.caac.gov.cn/XXGK/XXGK/ZFGW/202605/P020260507317665694111.pdf#page=9)，或到 [FR24 机场目录](https://www.flightradar24.com/data/airports)按国家检索。小范围用 [Overpass 的 runways 模板](overpass.md)，再核照片年代的卫星图。旧视频所用的英文 R/W 表原站仍未确认。
+中国民航机场可到 [FR24 机场目录](https://www.flightradar24.com/data/airports)按国家检索。小范围用 [Overpass 的 runways 模板](overpass.md)，再核照片年代的卫星图。旧视频所用的英文 R/W 表原站仍未确认。

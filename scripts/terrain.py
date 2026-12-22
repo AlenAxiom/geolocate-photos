@@ -38,7 +38,7 @@ def check():
             report[name] = "可加载，版本未知"
         except ValueError as exc:
             report[name] = str(exc)
-    for name in ("ffmpeg", "exiftool", "uv"):
+    for name in ("ffmpeg", "exiftool", "lightpanda", "uv"):
         report[name] = shutil.which(name)
     return report
 

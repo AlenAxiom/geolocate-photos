@@ -9,13 +9,26 @@
 | 机翼、涂装、机号残字 · 全球 | [Flightradar24 航司目录](https://www.flightradar24.com/data/airlines)选航司 → Fleet，例如[东航机队](https://www.flightradar24.com/data/airlines/mu-ces/fleet)。按机型展开注册号、MSN 和机龄，另用 [Planespotters](https://www.planespotters.net/airline/China-Eastern-Airlines) 或 [JetPhotos](https://www.jetphotos.com/) 对照同一架飞机在拍摄日附近的翼尖和涂装。 | 注册号会变更或再分配，机型相同可有不同翼尖。今日机队缺席不能排除旧照，机队总数也会变化。 |
 | 中国民航注册号 | 按 [民用航空器国籍登记规定（2022 年修正）](https://xxgk.mot.gov.cn/gz/202208/W020220802378482532334.pdf)查国籍与登记标志。可用 `?` 在草稿中标记缺位。可用看得清的字形、机型和航司筛列表，或在 FR24 搜几个具体候选。 | 保留字母与数字可能，不把 B 前缀单独当作出发地。区分机身注册号、航班号和 ICAO 呼号。 |
 | 一架飞机某日飞过哪里 · 全球 | 在 [Flightradar24](https://www.flightradar24.com/) 按注册号或航班号查指定日期，进入单次飞行记录或[历史回放](https://www.flightradar24.com/blog/inside-flightradar24/playback-is-now-available-in-the-flightradar24-app/)。 | 核实际起降和航迹，查看界面标示的 UTC / 当地时区和跨日。覆盖有缺口，历史深度看[当前订阅说明](https://www.flightradar24.com/premium)，避免沿用旧视频中的天数和价格。 |
-| 免费查较早的航迹 · 全球 | [ADS-B Exchange](https://globe.adsbexchange.com/)、[adsb.lol](https://adsb.lol/)、[airplanes.live](https://globe.airplanes.live/) 或 [adsb.fi](https://globe.adsb.fi/)。先用 `https://hexdb.io/reg-hex?reg=注册号` 查 24 位地址，再打开 `https://globe.adsbexchange.com/?icao=地址&showTrace=年-月-日`，另三家可用相同参数。 | 可代替 Flightradar24 的付费历史。按 UTC 日期显示当天全部航段，点航迹读时刻、高度和航向。志愿者接收站覆盖不均，海上和部分地区会断线，同一天可换一家对照。航迹页拒绝脚本，需用浏览器。注册号会再分配，核对页面上的机型和航司。 |
+| 免费查较早的航迹 · 全球 | [ADS-B Exchange](https://globe.adsbexchange.com/)、[adsb.lol](https://adsb.lol/)、[airplanes.live](https://globe.airplanes.live/) 或 [adsb.fi](https://globe.adsb.fi/)。先用 `https://hexdb.io/reg-hex?reg=注册号` 查 24 位地址，再打开 `https://globe.adsbexchange.com/?icao=地址&showTrace=年-月-日`，另三家可用相同参数。 | 可代替 Flightradar24 的付费历史。按 UTC 日期显示当天全部航段，点航迹读时刻、高度和航向。志愿者接收站覆盖不均，海上和部分地区会断线，同一天可换一家对照。普通抓取拿不到航迹页内容，航迹图需用浏览器，单个时刻可用[下面的命令](#读取某一时刻的飞机位置)。注册号会再分配，核对页面上的机型和航司。 |
 | 只知两地、日期或机型 | [携程机票](https://flights.ctrip.com/)、[航旅纵横](https://www.umetrip.com/)、[飞常准](https://www.variflight.com/) 或[航空公司官网](https://www.ceair.com/)按日期、方向和机场查班次、计划机型与实际承运航司。 | 共享航班可对应同一架飞机，临时换机、包机和季节班表会改变结果。片中航班列表品牌未确认。 |
 | 无人机视角与空域背景 | [DJI FlySafe](https://fly-safe.dji.com/)按国家和候选区域看相关图层。结合历史影像、拍摄日期、指北针和地标连线，分开判断各镜头。 | [厂商图层曾更新](https://viewpoints.dji.com/blog/geo-system-update)，无法由当前显示证明当时的飞行状态、许可或与另一架飞机同一时刻在场。 |
 
 **海陆侧与时间的用法**　BV1jC4y1273L 中，先用翼尖和机号残字筛选飞机，再回放拍摄日航迹，核对左右舷的海陆分布与海岬弧度。将回放的 UTC 换算到相机时区后，时间也与照片相符。这是原片验证，不能由一条今天的同号航线替代。跨国飞行要留出相机仍用出发地时区的可能。拍摄地表相对飞机有斜距，海岬坐标不能直接记成飞机坐标。
 
 **注册号不可读时**　可在 [Google Earth](https://earth.google.com/web/) 里旋转舷窗夜景的路网，划出连续灯带被山遮断的位置，查港湾、湖岸、双隧道或人工渠。低空机影可沿跑道两端核对扇形轨道、厂房和水塘。影子会偏离飞机垂足，视场里出现跑道编号也不能独自证明起降方向。
+
+### 读取某一时刻的飞机位置
+
+知道注册号和大致时刻时，可用 [Lightpanda](toolbox.md#用-lightpanda-读网页) 从 airplanes.live 直接读数，不必看地图。
+
+```sh
+export LIGHTPANDA_DISABLE_TELEMETRY=true
+lightpanda fetch --dump markdown --dump-selector '#selected_infoblock' --wait-ms 40000 \
+  --wait-script '/\d/.test((document.querySelector("#selected_position")||{}).textContent||"")' \
+  'https://globe.airplanes.live/?icao=780933&showTrace=2023-11-02&endTime=06:44'
+```
+
+示例是 B-6886。输出 `Time` 为不晚于 `endTime` 的最后一个记录时刻，另有坐标、高度、地速和航向，日期与时刻均为 UTC。`Time` 与所给时刻相差较大时，中间可能断线。等待超时且位置为 `n/a` 时，可能是该时刻前没有记录，也可能是网页没加载完，换个时刻再试。坐标是飞机位置，不是画面里的地物。
 
 ## 跑道、磁航向与太阳
 

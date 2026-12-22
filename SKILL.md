@@ -2,7 +2,7 @@
 name: geolocate-photos
 description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁和机窗航拍。
 metadata:
-  version: "1.5.0"
+  version: "1.6.0"
 ---
 
 # 照片地理定位
@@ -23,11 +23,11 @@ metadata:
 
 **2. 是否补齐运行环境？** 先运行 `python3 scripts/terrain.py check`，告诉用户缺什么、影响哪些功能。什么都不缺时省去此问。
 
-- **全部补齐**　装齐所有可选依赖，含 NumPy、Rasterio、Pillow、osmium、FFmpeg 和 ExifTool。
+- **全部补齐**　装齐所有可选依赖，含 NumPy、Rasterio、Pillow、osmium、FFmpeg、ExifTool 和 Lightpanda。
 - **仅必要**　只装这张照片实际用得上的，用到时再装，并说明装了什么。
 - **不补齐**　不安装任何东西，用标准库和现有工具，说明因此受限的功能。
 
-**3. 是否允许用 Computer Use 打开浏览器？** GBIF 网页、JetPhotos、Tripadvisor、PADI、携程机票和[开放航迹网站](references/aviation.md#飞机身份与航迹)会拒绝脚本访问，在浏览器里通常能打开。当前环境没有 Computer Use 或类似的浏览器操作能力时省去此问。
+**3. 是否允许用 Computer Use 打开浏览器？** 普通网页先用 [Lightpanda](references/toolbox.md#用-lightpanda-读网页)，不需要此项许可。GBIF 网页、JetPhotos、Planespotters、Tripadvisor 和 PADI 会拦下它，[航迹地图](references/aviation.md#飞机身份与航迹)需要 WebGL，这些在浏览器里通常能打开。当前环境没有 Computer Use 或类似的浏览器操作能力时省去此问。
 
 - **允许**　新开一个窗口，只搜索和阅读，用完关闭。不碰已有标签页，不登录、不下单、不提交表单，遇到验证码就停下交给用户。
 - **不允许**　跳过这些网站，用能直接访问的来源代替，并说明少查了什么。
@@ -48,6 +48,7 @@ Python 库装进独立虚拟环境，不改动系统 Python，命令见[依赖�
 | 多种地物相邻，如高铁桥跨高速、岸边有风机 | [Overpass 查询](references/overpass.md)，10 个模板，`overpass.py` 执行、筛交点、导出 GeoJSON 或 KML，默认服务器连不上时按报错提示加 `--endpoint` 换亚洲备用 |
 | 底图错位、卫星图量点、想看另一日期的水位或云雪 | [maptiles.py 与 imagery.py](references/imagery.md) 拼图、像素与坐标互查、WGS84 与 GCJ-02 对照，查 Sentinel-2、JRC 与逐日影像 |
 | 中国街景、反向识图、房产或旅行相册、社交实拍 | [地图与图像来源](references/maps.md)，含识图上传入口、时光机、搜索词和坐标系 |
+| 网页内容靠脚本加载，直接抓取是空的 | [Lightpanda](references/toolbox.md#用-lightpanda-读网页) 无界面打开网页并输出 Markdown，可读携程航班时刻、机队列表和指定时刻的飞机位置 |
 | 山脊、海岸、植被、云雪、季风 | [自然环境与专题数据](references/environment.md)，含模拟地平线、历史云图、气象与物种记录 |
 | 机翼、飞机姿态、跑道或航迹 | [航空工具](references/aviation.md)，查机队和回放，用 `runway.py` 换算磁航向、筛机场 |
 | 没有明确地名，或多条证据冲突 | [按可见物查线索](references/clues.md)和[误判与反例](references/evidence.md) |

@@ -24,11 +24,33 @@ python3 -m venv "$GEO_ENV"
 "$GEO_ENV/bin/python" scripts/terrain.py check
 ```
 
-- **全部补齐**　运行上面整段。缺 FFmpeg 或 ExifTool 时再用系统包管理器安装，macOS 可用 `brew install ffmpeg exiftool`，Debian 或 Ubuntu 可用 `sudo apt install ffmpeg libimage-exiftool-perl`。这两项会装到系统里，需要管理员权限时先告诉用户。
-- **仅必要**　把安装那行换成用得上的包。大范围山形扫描用 `numpy`，Copernicus、GeoTIFF 和 Sentinel-2 切片用 `numpy rasterio`，PNG 拼图用 `pillow`，读取 `.osm.pbf` 用 `osmium>=4`，裁剪或提亮图片用 FFmpeg。
+- **全部补齐**　运行上面整段。缺 FFmpeg 或 ExifTool 时再用系统包管理器安装，macOS 可用 `brew install ffmpeg exiftool`，Debian 或 Ubuntu 可用 `sudo apt install ffmpeg libimage-exiftool-perl`。缺 Lightpanda 时，macOS 可用 `brew install lightpanda-io/browser/lightpanda`，Linux 按[官方安装说明](https://lightpanda.io/docs/open-source/installation)，Windows 走 WSL2。这几项会装到系统里，需要管理员权限时先告诉用户。
+- **仅必要**　把安装那行换成用得上的包。大范围山形扫描用 `numpy`，Copernicus、GeoTIFF 和 Sentinel-2 切片用 `numpy rasterio`，PNG 拼图用 `pillow`，读取 `.osm.pbf` 用 `osmium>=4`，裁剪或提亮图片用 FFmpeg，读取靠脚本加载的网页用 Lightpanda。
 - **不补齐**　不运行安装命令，也不用 `uv run --with`，它同样会下载依赖。
 
 [输电塔几何搜索](towers.md)可直接读 Overpass JSON、GeoJSON 或已有线路库。仅从 `.osm.pbf` 提取线路需要 `osmium>=4`，可用 `terrain.py check` 查版本。
+
+## 用 Lightpanda 读网页
+
+[Lightpanda](https://lightpanda.io/) 是无界面浏览器，会运行网页脚本，再把正文输出成 Markdown，不占用用户的浏览器窗口。它默认发送遥测，示例已关闭。
+
+```sh
+export LIGHTPANDA_DISABLE_TELEMETRY=true
+lightpanda fetch --dump markdown --strip-mode clutter --wait-ms 45000 \
+  --wait-script '/\b([A-Z]{2}|[A-Z]\d|\d[A-Z])\d{3,4}\b/.test((document.body||{}).innerText||"")' \
+  'https://flights.ctrip.com/schedule/sha.kmg.html'
+lightpanda fetch --json --dump markdown --wait-ms 15000 'https://www.flightradar24.com/data/airlines/mu-ces/fleet' > fleet.json
+```
+
+网址加引号。`--wait-ms` 是最长等待毫秒数，`--wait-selector` 或 `--wait-script` 可等到指定内容出现。携程时刻表不加这一项，常会停在“正在为您搜索航班信息”。`--dump-selector` 只输出一块。`--json` 另给 `http_status`、`bot_challenge` 和 `error`，用来分辨真没内容还是被拦下。`bot_challenge` 认不全各家的验证页，还要看状态码和正文。
+
+| 2026-12 实测 | 网站 |
+|---|---|
+| 可读 | 携程航线时刻表和景点点评页、Flightradar24 的机队、单机和航班页、[airplanes.live 指定时刻的飞机位置](aviation.md#飞机身份与航迹) |
+| 只能读到一部分 | 携程按日期的票价列表没有航班内容，adsb.lol、adsb.fi 和 ADS-B Exchange 未读到位置 |
+| 被拦或空白 | GBIF 网页、JetPhotos、Planespotters 和 PADI 要求安全验证，Tripadvisor 返回空白 |
+
+返回 403、安全验证页或空白时，不伪装身份，不绕过验证，也不关闭证书校验。GBIF 改用[公开接口](environment.md)，其他网站在用户允许后用 Computer Use，否则换来源并注明没查到。空白结果不能当作“没有记录”。
 
 ## 方向、距离和视角 · geo.py
 

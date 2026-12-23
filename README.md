@@ -1,0 +1,62 @@
+# geolocate-photos
+
+给 AI 用的照片定位技能。给它一张照片、截图或视频帧，它会找出拍摄地，需要时再算出拍摄点、朝向和时间，并说明证据和误差。
+
+适合图片迷踪、图寻、GeoGuessr 和 GeoOSINT 这类题目，对中国的城景、山海旧照、道路桥梁和机窗航拍支持较多。
+
+> An agent skill that works out where a photo was taken, and optionally the exact camera position, heading and time. Documentation is in Chinese.
+
+## 能做什么
+
+- **找出大致地点**　按文字、建筑、植被、地形、道路、天空等线索列候选，也可以批量识图。
+- **算出精确位置**　用远山轮廓、输电塔、风机、道路和地标反推拍摄点与朝向。
+- **推断时间**　用太阳方位、影长、卫星影像和工程进度缩小日期。
+
+技能提供工具、入口和常见误判，不规定固定步骤。完整清单见 [SKILL.md](SKILL.md)。
+
+方法整理自 B 站 UP 主「地图侦探」的公开视频，来源见[案例](references/cases.md)和[核对记录](references/sources.md)。
+
+## 安装
+
+把仓库克隆到所用 AI 工具的技能目录。
+
+```sh
+# Claude Code
+git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.claude/skills/geolocate-photos
+
+# Codex
+git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.agents/skills/geolocate-photos
+```
+
+新开一个会话，附上照片问“这是哪里”。以后在该目录运行 `git pull` 更新。
+
+## 运行环境
+
+需要 Python 3.9 以上，不少功能只用标准库。下面几项可选，缺了只影响对应功能。
+
+| 可选项 | 用途 |
+|---|---|
+| FFmpeg | 裁图、提亮、视频取帧、批量识图 |
+| NumPy | 大范围山形扫描、联合解算、地物排列反查 |
+| Rasterio | Copernicus 高程、GeoTIFF、Sentinel-2 |
+| Pillow | 拼图和缩略图拼页 |
+| osmium | 读取离线 OpenStreetMap 数据 |
+| ExifTool | 读取更完整的照片元数据 |
+| Lightpanda | 读取靠脚本加载的网页 |
+
+运行 `python3 scripts/terrain.py check` 可查看缺什么。技能开始时会先问你要不要补齐，不会自行安装。
+
+## 隐私
+
+- **上传前先问你。** 可以选不上传、只传识图网站，或也允许公共图床。没有答复就按不上传处理。
+- **自带脚本里只有 `scripts/reverse.py` 会上传图片**，要加 `--upload` 才执行，并会先去掉元数据。识图网站会保存收到的图，拿到图片地址的人可能不用登录就能打开。
+- **查地图、高程和卫星影像时**，会向相应网站请求候选区域的数据，不附带照片。
+- 请勿用来跟踪、骚扰个人，或公开敏感地点。
+
+## 准确度
+
+结果是推断，不保证正确。普通山景、海边和树林容易认错，识图对这类照片帮助也不大。用于正式场合前，请自行核对它给出的证据。
+
+## 许可
+
+[MIT](LICENSE)。贡献者见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。

@@ -4,7 +4,7 @@
 
 ## 依赖与入口
 
-标准库能处理 Terrarium 高程、[网格与沿线扫描](scan.md)、[坐标换算、SVG 拼图和卫星影像检索](imagery.md)。`prepare.py` 另用 FFmpeg，ExifTool 可选。以下检测只读当前解释器，第二条示例用 uv 准备临时环境，可能下载依赖。
+标准库能处理 Terrarium 高程、[网格与沿线扫描](scan.md)、[坐标换算、SVG 拼图和卫星影像检索](imagery.md)。`prepare.py` 和 [reverse.py](maps.md#批量识图--reversepy) 另用 FFmpeg，ExifTool 可选。以下检测只读当前解释器，第二条示例用 uv 准备临时环境，可能下载依赖。
 
 ```sh
 python3 scripts/terrain.py check
@@ -25,7 +25,7 @@ python3 -m venv "$GEO_ENV"
 ```
 
 - **全部补齐**　运行上面整段。缺 FFmpeg 或 ExifTool 时再用系统包管理器安装，macOS 可用 `brew install ffmpeg exiftool`，Debian 或 Ubuntu 可用 `sudo apt install ffmpeg libimage-exiftool-perl`。缺 Lightpanda 时，macOS 可用 `brew install lightpanda-io/browser/lightpanda`，Linux 按[官方安装说明](https://lightpanda.io/docs/open-source/installation)，Windows 走 WSL2。这几项会装到系统里，需要管理员权限时先告诉用户。
-- **仅必要**　把安装那行换成用得上的包。大范围山形扫描、地物排列反查和联合解算用 `numpy`，Copernicus、GeoTIFF 和 Sentinel-2 切片用 `numpy rasterio`，PNG 拼图用 `pillow`，读取 `.osm.pbf` 用 `osmium>=4`，裁剪或提亮图片用 FFmpeg，读取靠脚本加载的网页用 Lightpanda。
+- **仅必要**　把安装那行换成用得上的包。大范围山形扫描、地物排列反查和联合解算用 `numpy`，Copernicus、GeoTIFF 和 Sentinel-2 切片用 `numpy rasterio`，PNG 拼图和识图缩略图拼页用 `pillow`，读取 `.osm.pbf` 用 `osmium>=4`，裁剪、提亮和批量识图用 FFmpeg，读取靠脚本加载的网页用 Lightpanda。
 - **不补齐**　不运行安装命令，也不用 `uv run --with`，它同样会下载依赖。
 
 [输电塔几何搜索](towers.md)可直接读 Overpass JSON、GeoJSON 或已有线路库。仅从 `.osm.pbf` 提取线路需要 `osmium>=4`，可用 `terrain.py check` 查版本。

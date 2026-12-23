@@ -2,7 +2,7 @@
 name: geolocate-photos
 description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁和机窗航拍。
 metadata:
-  version: "1.10.0"
+  version: "1.11.0"
 ---
 
 # 照片地理定位
@@ -45,10 +45,10 @@ Python 库装进独立虚拟环境，不改动系统 Python，命令见[依赖�
 
 | 手头的线索或难点 | 可用的工具和材料 |
 |---|---|
-| 还不知道在哪一带，候选太多，或查了一轮全部落空 | [从零到候选名单](references/narrow.md) 列出各种入口、适合的照片和对应工具，含俯视草图与名单排除的例子 |
+| 还不知道在哪一带，候选太多，或查了一轮全部落空 | [从零到候选名单](references/narrow.md) 列出各种入口、适合的照片和对应工具，含俯视草图、名单排除，以及把一个地区的同类地点列全的办法 |
 | 字太小、疑似镜像、原图含 GPS | [本地工具](references/toolbox.md)的 `prepare.py`、`exif.py`，裁剪、翻转、提亮或只读元数据 |
 | 远山天际线、只有山形轮廓 | [horizon.py](references/toolbox.md#horizonpy) 用 `profile` 算 DEM 仰角和距离，`extract` 取剪影，`match` 搜朝向和视场角、给机位排序并叠图 |
-| 只有大致范围，或候选散在水边、道路、索道上 | [scan.py 与 sites.py](references/scan.md) 按网格、分类水体、GeoJSON 或坐标表批量比山形，可同时比远近好几层山脊，可续算、并行、分组看排名、换高程源 |
+| 只有大致范围，或候选散在水边、道路、索道上 | [scan.py 与 sites.py](references/scan.md) 按网格、分类水体、GeoJSON 或坐标表批量比山形，可同时比远近好几层山脊，可续算、并行、分组看排名、换高程源。照片里有路时，可先按弯道和路两侧高低[筛路段](references/scan.md#照片里看得见路先按路况筛) |
 | 能看到几台风机、几根烟囱或水塔，但不知道在哪 | [landmarks.py](references/landmarks.md) 用它们的横坐标和像高比整片区域的点位表，反查机位、朝向和焦距，可沿道路查、可混用不同类别 |
 | 能量出同一排输电塔的位置或像高 | [towers.py 与 powerlines.py](references/towers.md) 用三座以上的横坐标搜离线 OSM 线路，比较塔位、机位、朝向、焦距和逐塔残差 |
 | 已知大致在哪，手里有远山，还有近处能在地图上量到坐标的房角、塔或道路 | [pose.py](references/pose.md) 把远近各类观测一起解，求机位、朝向、俯仰、滚转和视场角，并逐组去掉看机位稳不稳 |
@@ -57,7 +57,7 @@ Python 库装进独立虚拟环境，不改动系统 Python，命令见[依赖�
 | 太阳靠近山脊、可量影长或知道时刻 | [sun.py](references/toolbox.md) 用 `at` 核太阳方位，`events` 查晨昏，`times`、`latitudes` 反推时间或纬度 |
 | 多种地物相邻，如高铁桥跨高速、岸边有风机 | [Overpass 查询](references/overpass.md)，10 个模板，`overpass.py` 执行、筛交点、导出 GeoJSON 或 KML，默认服务器连不上时按报错提示加 `--endpoint` 换亚洲备用。都连不上或要查整省时，用 [osm_extract.py](references/overpass.md#服务器都连不上) 读离线包 |
 | 底图错位、卫星图量点、想看另一日期的水位或云雪 | [maptiles.py 与 imagery.py](references/imagery.md) 拼图、像素与坐标互查、WGS84 与 GCJ-02 对照，查 Sentinel-2、JRC 与逐日影像 |
-| 中国街景、反向识图、房产或旅行相册、社交实拍 | [地图与图像来源](references/maps.md)，含识图上传入口、时光机、搜索词和坐标系 |
+| 中国街景、反向识图、房产或旅行相册、社交实拍 | [地图与图像来源](references/maps.md)，含识图上传入口、时光机、搜索词和坐标系。普通风景搜不到时，看[怎么搜得更深](references/maps.md#普通风景怎么搜得更深) |
 | 网页内容靠脚本加载，直接抓取是空的 | [Lightpanda](references/toolbox.md#用-lightpanda-读网页) 无界面打开网页并输出 Markdown，可读携程航班时刻、机队列表和指定时刻的飞机位置 |
 | 山脊、海岸、植被、云雪、季风 | [自然环境与专题数据](references/environment.md)，含模拟地平线、历史云图、气象与物种记录 |
 | 机翼、飞机姿态、跑道或航迹 | [航空工具](references/aviation.md)，查机队和回放，用 `runway.py` 换算磁航向、筛机场 |

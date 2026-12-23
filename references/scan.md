@@ -42,6 +42,30 @@ python3 scripts/scan.py --features roads.geojson --spacing-m 100 --points sky.cs
 
 这里的镜头模型是近似的，适合从几千个机位里挑出前几名。定下路段后，把各层山脊连同近处地物交给 [pose.py](pose.md) 精解。
 
+### 照片里看得见路，先按路况筛
+
+站在路上或路边拍的照片，除了山脊还能读出两件事：镜头和路的夹角，以及路两侧的高低和前方的弯。先用它们筛路段，整片山区的路网也能在几分钟内比完。
+
+```sh
+python3 scripts/osm_extract.py province.osm.pbf --tag highway=primary,secondary,tertiary,unclassified \
+  --bbox 南 西 北 东 -o roads.geojson
+python3 scripts/sites.py --features roads.geojson --spacing-m 20 --bend 60 10 120 \
+  --ground -90 80 -999 -10 --ground 90 70 -8 999 --dem cop30 > along.csv
+python3 scripts/scan.py --sites along.csv --view -30 0 3 --points sky.csv --layer near.csv --layer hill.csv \
+  --width 2000 --height 1125 --fov 60 90 5 --agl -10 2 --dem cop30 --min-km 0.3 --max-km 40 \
+  --step 0.5 --step-m 30 --step-ratio 0.015 --jobs 8 --separation-m 300
+```
+
+- **来回两个方向**　同一处路，去程和回程看到的左右相反，所以每处各出一条，`axis_deg` 是行进方向。用了 `--bend`、`--ground` 或 `--view` 时自动如此，单独需要可加 `--both-ways`。这时 `--offset-m` 的左右也跟着行进方向走。
+- **`--bend 前方米数 最小角 最大角`**　路向转过的角度，右正左负。例子是前方 60 米处已右转 10° 到 120°。眼前很直可写成 `--bend 40 -8 8`，可重复。线段到头、前方情况不明的点会保留。
+- **`--ground 相对方向 距离 最低 最高`**　某个方向、某个距离处比路面高多少米。0 是正前方，90 是右侧，-90 是左侧。例子是左侧 80 米处低 10 米以上、右侧 70 米处不比路面低 8 米。30 米一格的地形看不清几米高的路堑，树冠也会抬高地面，数值放宽一些。
+- **`--view 最小角 最大角 步长`**　代替 `--heading`，镜头相对行进方向的角度，右正左负。直路在画面里收拢到的横坐标记作 x，夹角约为 `-atan((x - 宽/2) / 焦距像素)`。路收拢在画面右侧时，镜头偏向路的左边，角度为负。拿不准就前后各放宽十几度。输出的 `heading_deg` 仍是真方位，`view_deg` 是这个夹角。
+- **先看剩多少**　`sites.py` 加 `--summary` 只报数量。剩几十万时加条件或加大间距，剩几百时说明条件可能太严，放宽一条再看。
+
+实测约 145×105 公里的山区，每 20 米一处、来回两个方向共 85 万个点，按上面三条筛到 1.7 万，再比四层山脊，八个进程约 70 秒。正确路段排第 1，`score` 3.49，下一处不同路段是 4.00。同样的机位不限方向、算整圈，每处耗时约多八成。这是用已知答案检验程序，条件也是按已知答案的照片读的，不代表每次都这么顺。
+
+道路在 OSM 里漏标，或拍摄者离开了路面，正确机位就不会进名单。
+
 山脊误差小只说明所给范围、采样和相机模型能解释这段轮廓。镜头裁切、俯仰、地形分辨率与近处遮挡可能互相补偿。可以比较不同机位对同一个近景物的 [像素预测](toolbox.md#camerapy)，或在[同一底图](imagery.md)看道路、岸边开口与地物顺序。近处有能量坐标的地物时，把扫描选出的机位交给 [pose.py](pose.md) 联合细化。
 
 ## sites.py
@@ -52,7 +76,7 @@ python3 scripts/scan.py --features roads.geojson --spacing-m 100 --points sky.cs
 |---|---|---|
 | 大致区域 | `--bbox 南 西 北 东 --spacing-m 500` | 按格心取点，各纬圈分别估列数，实际间距不大于指定值。经度跨 180° 可分两片。文件输入也可加范围过滤。 |
 | 自己列出的点 | `--sites places.csv` | 有 `lat,lon` 表头，可加 `name,source_id`。一个 ID 可对应多个点。 |
-| 道路、索道、岸线 | `--features ways.geojson --spacing-m 100 --offset-m -50 0 50` | 接受点、多点、线、多线、面与多面的边界。沿折线累计里程，开口线含末端。侧移按线的次序左负右正，方向不表示行进方向，也不指明水陆。 |
+| 道路、索道、岸线 | `--features ways.geojson --spacing-m 100 --offset-m -50 0 50`，可加[沿路筛选](#照片里看得见路先按路况筛) | 接受点、多点、线、多线、面与多面的边界。沿折线累计里程，开口线含末端。侧移按线的次序左负右正，方向不表示行进方向，也不指明水陆。 |
 | 水体分类栅格 | `--mask water.tif --water 2 --land 1 --near-water-m 200` | 第一波段，默认取水体八邻域内的非水像元。可指定以米估算的方形邻域半边长，至少 1 像元，斜向距离更长。陆地与水体值均可列举，NoData 不参与。按栅格中心估间距，每格保留一个符合的陆地像元。 |
 
 ```sh

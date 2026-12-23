@@ -299,6 +299,7 @@ def signature(args, points, engine):
     if args.layer:
         config.update(layers=read_layers(args), pixel_error=args.pixel_error, dem_error_m=args.dem_error_m,
                       height=args.height)
+    config.update({k: getattr(args, k) for k in ("view", "bend", "ground", "both_ways") if getattr(args, k)})
     for name in ("sites", "features", "mask"):
         config[name] = fingerprint(getattr(args, name))
     if args.dem not in ("terrarium", *terrain.COP):
@@ -408,14 +409,20 @@ def compute(args, dem, points, headings, fovs, angles, distances, np):
     def score(item, seq):
         allowed = permitted(item)
         pos = item.lat, item.lon
+        turn = 0
+        if args.view:
+            # Everything below is relative to the direction of travel until the row is written.
+            turn = item.axis_deg if item.axis_deg is not None else item.look_deg
+            if turn is None:
+                raise ValueError("--view 需要道路方向，用于 --features 的线，或带 axis_deg 列的 --sites")
         ground = None if args.elevation else dem.sample(*pos)
         eyes = args.heights if ground is None else [ground+h for h in args.heights]
         if args.layer:
-            profiles = rays.bands(dem, pos, eyes, layers.starts)
+            profiles = rays.bands(dem, pos, eyes, layers.starts, turn)
         elif np is None:
-            profiles = horizon.trace(dem, pos, eyes, angles, distances, args.refraction)
+            profiles = horizon.trace(dem, pos, eyes, [a+turn for a in angles], distances, args.refraction)
         else:
-            profiles = rays.trace(dem, pos, eyes)
+            profiles = rays.trace(dem, pos, eyes, turn)
         for eye, profile in zip(eyes, profiles):
             detail = []
             if args.layer:
@@ -429,8 +436,13 @@ def compute(args, dem, points, headings, fovs, angles, distances, np):
             row = {k: v for k, v in asdict(item).items() if k != "look_deg" or v is not None}
             row.update(site_no=seq, elevation_m=round(eye, 3),
                        agl_m=None if ground is None else round(eye-ground, 3))
+            if args.view:
+                row["view_deg"] = round((fit["heading_deg"]+180) % 360-180, 3)
+                fit["heading_deg"] += turn
             row.update({key: round(v, 8) for key, v in fit.items()})
             row["heading_deg"] %= 360
+            if turn:
+                fit["turn"] = turn
             for v in detail[1:]:
                 row[f"{v['name']}_rmse_px"] = v["rmse_px"]
                 row[f"{v['name']}_m"] = v["median_m"]
@@ -452,6 +464,8 @@ def output(args, results, points, fovs, angles, summary):
     ranking = list(rows)
     fit, profile = results.best
     main, *layers = fit.pop("layers", None) or [None]
+    turn = fit.pop("turn", 0)
+    angles = [a+turn for a in angles]
     slope = horizon.interpolator(angles, profile)
     report = horizon.fit_report(args, fit, slope, ranking, points, fovs, angles, profile)
     if layers:
@@ -533,6 +547,12 @@ def scored(args, dem, inputs, np, jobs):
 
 
 def run(args):
+    if (args.heading is None) == (args.view is None):
+        raise ValueError("--heading（真方位）和 --view（相对道路方向）选一个")
+    if args.view:
+        if not (args.features or args.sites) or args.near_heading is not None:
+            raise ValueError("--view 用于 --features 的线或带 axis_deg 列的 --sites，不和 --near-heading 同用")
+        args.heading = args.view
     distances = horizon.setup(args)
     points, headings, fovs, angles = horizon.fit_inputs(args)
     layers = read_layers(args)
@@ -557,8 +577,10 @@ def run(args):
                 "camera_trials": len(args.heights)*count*len(headings)*len(fovs)}
 
     if args.dry_run:
+        ground, args.ground = args.ground, None
+        args.both_ways = args.both_ways or bool(ground and args.features)
         count = sum(1 for _ in sites.candidates(args))
-        print(dumps(workload(count)))
+        print(dumps(dict(workload(count), **({"ground_filter": "未计入，实际机位会更少"} if ground else {}))))
         return
     np = None
     if args.engine == "python" and (layers or args.jobs > 1):
@@ -633,6 +655,9 @@ def main():
     sites.add_args(p.add_argument_group("候选来源（也可用 sites.py 预览）"))
     ridge = p.add_argument_group("山脊和相机")
     horizon.add_fit_args(ridge)
+    next(a for a in ridge._group_actions if a.dest == "heading").required = False
+    ridge.add_argument("--view", nargs="+", type=float, metavar="DEG",
+                       help="代替 --heading，镜头相对行进方向的角度，右正左负，如 -20 10 2。来回两个方向都算，适合照片里看得见路的情况")
     ridge.add_argument("--near-heading", type=float, metavar="DEG",
                        help="只试与 --sites 表中 heading_deg 相差不超过多少度的朝向，用于核对 landmarks.py 的名单")
     many = p.add_argument_group("多层山脊（需 NumPy）")

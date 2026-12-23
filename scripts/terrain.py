@@ -105,7 +105,8 @@ def _gather(np, tile, ix, iy, w, h):
     xs, ys = ix//w, iy//h
     ids = ys*(int(xs.max())-tx+1) + (xs-tx)
     values = np.empty(ix.shape, dtype=np.float32)
-    for key in np.unique(ids):
+    # Counting is much faster than sorting while the block of tiles is small.
+    for key in np.flatnonzero(np.bincount(ids.ravel())) if int(ids.max()) < 65536 else np.unique(ids):
         mask = ids == key
         j = int(mask.argmax())
         values[mask] = tile(int(xs.flat[j]), int(ys.flat[j]))[iy[mask] % h, ix[mask] % w]
@@ -264,13 +265,14 @@ class Rays:
         self.drop, self.sine = 2*np.sin(d/(2*r))**2, np.sin(d/r)
         self.chunk = max(1, 200000//len(d))
 
-    def heights(self, source, site):
-        """Elevation relative to the tangent plane, horizontal range and raw height, by chunk."""
+    def heights(self, source, site, turn=0):
+        """Elevation relative to the tangent plane, horizontal range and raw height, by chunk.
+        All azimuths are rotated by turn degrees."""
         np = self.np
         phi = math.radians(site[0])
         sp, cp = math.sin(phi), math.cos(phi)
         for start in range(0, len(self.angles), self.chunk):
-            a = self.angles[start:start+self.chunk, None]
+            a = self.angles[start:start+self.chunk, None]+math.radians(turn)
             sin_lat = sp*self.cos_d+cp*np.cos(a)*self.sin_d
             lat = np.degrees(np.arcsin(np.clip(sin_lat, -1, 1)))
             dl = np.arctan2(np.sin(a)*self.sin_d*cp, self.cos_d-sp*sin_lat)
@@ -289,10 +291,10 @@ class Rays:
                 z = bilinear(np, tile, x, np.clip(y, 0, size-1), 256, 256)
             yield z-(self.effective+z)*self.drop, (self.effective+z)*self.sine, z
 
-    def trace(self, source, site, eyes):
+    def trace(self, source, site, eyes, turn=0):
         np = self.np
         result = [[] for _ in eyes]
-        for vertical, horizontal, z in self.heights(source, site):
+        for vertical, horizontal, z in self.heights(source, site, turn):
             for i, eye in enumerate(eyes):
                 slopes = (vertical-eye)/horizontal
                 k = slopes.argmax(axis=1)
@@ -300,12 +302,12 @@ class Rays:
                 result[i].extend(zip(slopes[indices].tolist(), self.d[k].tolist(), z[indices].tolist()))
         return result
 
-    def bands(self, source, site, eyes, starts):
+    def bands(self, source, site, eyes, starts, turn=0):
         """Steepest slope and its sample index within each distance band, for every eye."""
         np = self.np
         parts = [[] for _ in eyes]
         ends = [*starts[1:], len(self.d)]
-        for vertical, horizontal, z in self.heights(source, site):
+        for vertical, horizontal, z in self.heights(source, site, turn):
             rows = np.arange(len(z))
             for part, eye in zip(parts, eyes):
                 slopes = (vertical-eye)/horizontal

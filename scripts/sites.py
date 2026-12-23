@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """生成可编辑的候选机位。可用区域网格、CSV、GeoJSON 线与岸界，或分类栅格的临水像元。"""
-import argparse
 import csv
+import itertools
 import json
 import math
 import sys
-from dataclasses import asdict, dataclass
+from bisect import bisect_right
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import geo
@@ -69,6 +70,73 @@ def position(xy):
     return geo.point(float(xy[1]), float(xy[0]))
 
 
+class Path2D:
+    """Local flat copy of a line, enough to compare directions a few hundred metres apart."""
+
+    def __init__(self, line):
+        points = [position(p) for p in line]
+        lat0, lon0 = points[0]
+        ky = math.radians(geo.R)
+        kx = ky*math.cos(math.radians(lat0))
+        self.xy, self.chain = [(0., 0.)], [0.]
+        for lat, lon in points[1:]:
+            p = ((lon-lon0+180) % 360-180)*kx, (lat-lat0)*ky
+            step = math.dist(p, self.xy[-1])
+            if step > 1.e-6:
+                self.xy.append(p)
+                self.chain.append(self.chain[-1]+step)
+
+    def at(self, t):
+        t = min(max(t, 0), self.chain[-1])
+        i = min(bisect_right(self.chain, t), len(self.chain)-1)
+        (x, y), (u, v) = self.xy[i-1], self.xy[i]
+        f = (t-self.chain[i-1])/(self.chain[i]-self.chain[i-1])
+        return x+f*(u-x), y+f*(v-y)
+
+    def direction(self, t):
+        (x, y), (u, v) = self.at(t-10), self.at(t+10)
+        return math.degrees(math.atan2(u-x, v-y))
+
+    def bends(self, t, rules):
+        """Unknown past the end of a way, which often just continues as another one."""
+        here = self.direction(t)
+        return all(t+ahead > self.chain[-1] or low <= geo.delta(self.direction(t+ahead), here) <= high
+                   for ahead, low, high in rules)
+
+
+def both_ways(line, spacing, offsets, source_id, name, rules):
+    """Every place once per direction of travel. Chainage still counts from the first point."""
+    for reverse in (False, True):
+        path = line[::-1] if reverse else line
+        flat = Path2D(path)
+        total = None
+        rows = along_line(path, spacing, offsets, source_id, name)
+        if reverse:
+            rows = list(rows)
+            total = rows[-1].along_m if position(line[0]) != position(line[-1]) else flat.chain[-1]
+        for site in rows:
+            if flat.bends(site.along_m, rules):
+                yield replace(site, along_m=round(total-site.along_m, 3)) if reverse else site
+
+
+def on_ground(source, rules, dem):
+    """Keep sites whose surroundings lie the given number of metres above or below them."""
+    source = iter(source)
+    while batch := list(itertools.islice(source, 1024)):
+        if any(s.axis_deg is None for s in batch):
+            raise ValueError("--ground 要有行进方向，用于 --features 的线，或带 axis_deg 列的 --sites")
+        spots = [[(s.lat, s.lon)]+[geo.project((s.lat, s.lon), s.axis_deg+b, d) for b, d, _, _ in rules]
+                 for s in batch]
+        if hasattr(dem, "sample_array"):
+            lat, lon = dem.np.moveaxis(dem.np.array(spots), 2, 0)
+            heights = dem.sample_array(lat, lon).tolist()
+        else:
+            heights = [[dem.sample(*p) for p in row] for row in spots]
+        for site, (here, *around) in zip(batch, heights):
+            if all(low <= z-here <= high for z, (_, _, low, high) in zip(around, rules)):
+                yield site
+
+
 def along_line(line, spacing, offsets, source_id, name):
     """Keep constant chainage over bends. Include the last end of open ways."""
     if len(line) < 2:
@@ -99,7 +167,7 @@ def along_line(line, spacing, offsets, source_id, name):
             yield Site(*q, source_id, name, round(chain, 3), round(bearing, 6) % 360, d)
 
 
-def feature_sites(path, spacing, offsets):
+def feature_sites(path, spacing, offsets, directed=False, rules=()):
     """GeoJSON from overpass.py keeps discontinuous ways as separate parts."""
     if path.stat().st_size > 128 << 20:
         raise ValueError("GeoJSON 大于 128 MiB，可分区导出或改用流式 --sites CSV")
@@ -119,6 +187,8 @@ def feature_sites(path, spacing, offsets):
         if kind in ("Point", "MultiPoint"):
             if attrs.get("geometry_hint") == "bbox_center":
                 raise ValueError(f"{source} 只有包围框中心，沿线采样可用 Overpass 的 out geom")
+            if directed:
+                raise ValueError(f"{source} 是点，没有道路方向。沿路筛选和 --view 用于线")
             for p in ([coords] if kind == "Point" else coords):
                 yield Site(*position(p), source, name)
             continue
@@ -131,7 +201,10 @@ def feature_sites(path, spacing, offsets):
         else:
             raise ValueError("需要 GeoJSON 点、线或面边界，原始 Overpass JSON 可用 overpass.py --input 转换")
         for line in lines:
-            yield from along_line(line, spacing, offsets, source, name)
+            if directed:
+                yield from both_ways(line, spacing, offsets, source, name, rules)
+            else:
+                yield from along_line(line, spacing, offsets, source, name)
 
 
 def shore_sites(path, bbox, spacing, water, land, near_m=None):
@@ -216,6 +289,13 @@ def add_args(p):
                    help="WGS84 南 西 北 东，单独给出则铺网格，配文件则筛选落框机位")
     p.add_argument("--spacing-m", type=float, default=250, help="网格、沿线或岸边采样间距，默认 250 米")
     p.add_argument("--offset-m", type=float, nargs="+", help="沿线侧移量，按线方向左负右正，如 -50 0 50")
+    p.add_argument("--both-ways", action="store_true",
+                   help="沿线每处按来回两个行进方向各给一条，axis_deg 为行进方向。用了 --bend、--ground 时自动如此")
+    p.add_argument("--bend", type=float, nargs=3, action="append", metavar=("AHEAD", "MIN", "MAX"),
+                   help="沿线筛选，前方多少米处路向转过的角度范围，右正左负，可重复。如前方右弯 --bend 60 10 90")
+    p.add_argument("--ground", type=float, nargs=4, action="append", metavar=("BEARING", "DIST", "MIN", "MAX"),
+                   help="沿线筛选，相对行进方向某角度、某距离处比路面高多少米，可重复。"
+                        "如右侧是坡、左侧是谷 --ground 90 70 0 999 --ground -90 80 -999 -10。会查高程")
     p.add_argument("--water", type=int, nargs="+", help="分类图水体值，默认 2（JRC 月度）")
     p.add_argument("--land", type=int, nargs="+", help="分类图陆地值，默认 1（JRC 月度非水）")
     p.add_argument("--near-water-m", type=float, help="临水方形邻域的半边长，默认 1 像元，取近似米数")
@@ -232,28 +312,47 @@ def candidates(args):
         raise ValueError("--water、--land 和 --near-water-m 用于 --mask")
     if args.near_water_m is not None and not 0 < args.near_water_m < math.inf:
         raise ValueError("--near-water-m 须为正，如 --near-water-m 200")
+    bends, ground = args.bend or [], args.ground or []
+    directed = bool(args.both_ways or bends or ground or getattr(args, "view", None))
+    if (args.both_ways or bends) and not args.features or ground and not (args.features or args.sites):
+        raise ValueError("--both-ways、--bend 用于 --features 中的线，--ground 也可用于带 axis_deg 的 --sites")
+    if not all(0 < a <= 5000 and -180 <= low <= high <= 180 for a, low, high in bends):
+        raise ValueError("--bend 写成 前方米数 最小角 最大角，角度右正左负，如 --bend 60 10 90")
+    if not all(-360 <= b <= 360 and 0 < d <= 50000 and low <= high for b, d, low, high in ground):
+        raise ValueError("--ground 写成 相对方向 距离米 最低 最高，如左侧 80 米处低 10 米以上 --ground -90 80 -999 -10")
     if args.sites:
         source = csv_sites(args.sites)
     elif args.features:
-        source = feature_sites(args.features, args.spacing_m, args.offset_m or [0.])
+        source = feature_sites(args.features, args.spacing_m, args.offset_m or [0.], directed, bends)
     elif args.mask:
         source = shore_sites(args.mask, args.bbox, args.spacing_m, args.water or [2], args.land or [1], args.near_water_m)
     elif args.bbox:
         source = grid(args.bbox, args.spacing_m)
     else:
         raise ValueError("候选来源可用 --bbox 南 西 北 东、--sites、--features 或 --mask")
+    source = (site for site in source if inside(site.lat, site.lon, args.bbox))
+    dem = None
+    if ground:
+        import horizon
+        dem = horizon.open_dem(args)
+        source = on_ground(source, ground, dem)
     found = False
-    for site in source:
-        if inside(site.lat, site.lon, args.bbox):
+    try:
+        for site in source:
             found = True
             yield site
+    finally:
+        if hasattr(dem, "close"):
+            dem.close()
     if not found:
         raise ValueError("未生成候选，请检查输入、范围、采样间距和分类值。空结果不能排除地点")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__+" 离线输出 CSV，坐标顺序为纬度、经度。")
+    import horizon
+    parser = horizon.Parser(description=__doc__+" 输出 CSV，坐标顺序为纬度、经度。只有 --ground 会联网查高程。")
     add_args(parser)
+    horizon.add_dem_args(parser.add_argument_group("--ground 用的高程"))
     parser.add_argument("--summary", action="store_true", help="仅统计数量和采样范围，输出 JSON")
     args = parser.parse_args()
     try:

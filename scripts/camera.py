@@ -20,8 +20,9 @@ def pixel(width, heading, fov, focal, xs, azimuths):
     rows = []
     for value in xs if xs is not None else azimuths:
         if xs is not None:
-            if not 0 <= value <= width:
-                raise ValueError("像素 x 应在 0 和图宽之间")
+            # Vanishing points and cropped-out objects may lie beyond the frame.
+            if not m.isfinite(value):
+                raise ValueError("像素 x 须为有限数")
             az = geo.angle(heading + geo.pixel_offset(value, width, focal))
         else:
             az = geo.angle(value)
@@ -288,7 +289,7 @@ def main():
         if name == "pixel":
             p.add_argument("--heading", type=float, required=True, help="镜头中心真方位")
             data = p.add_mutually_exclusive_group(required=True)
-            data.add_argument("--x", type=float, nargs="+", help="从左边缘起的像素 x")
+            data.add_argument("--x", type=float, nargs="+", help="从左边缘起的像素 x，可在画面外，如消失点")
             data.add_argument("--azimuth", type=float, nargs="+", help="目标真方位")
         elif name == "height":
             p.add_argument("--x", type=float, help="目标横坐标，默认画面中心")

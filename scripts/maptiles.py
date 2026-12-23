@@ -249,7 +249,8 @@ def main():
     p = sub.add_parser("convert", help="离线换算中国大陆地图坐标，输入纬度、经度")
     p.add_argument("lat", type=float)
     p.add_argument("lon", type=float)
-    p.add_argument("--from", dest="source", choices=("wgs84", "gcj02"), required=True)
+    p.add_argument("--from", dest="source", choices=("wgs84", "gcj02"), required=True, help="输入坐标系")
+    p.add_argument("--to", choices=("wgs84", "gcj02"), help="可省略，输出总是同时含两种坐标")
     p = sub.add_parser("mosaic", help="拼接整块影像并保存同名 .json 图框文件")
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument("--source", choices=("modis", "gsi"), help="全球逐日 MODIS 或日本国土地理院航空影像")
@@ -265,19 +266,23 @@ def main():
     p.add_argument("--timeout", type=float, default=20, help="单张瓦片超时秒数")
     p = sub.add_parser("pixel", help="用拼图的 .json 文件在像素与 WGS84 之间换算，离线")
     p.add_argument("meta", type=Path)
-    group = p.add_mutually_exclusive_group(required=True)
-    group.add_argument("--xy", type=float, nargs=2, action="append", metavar=("X", "Y"), help="左上角为原点，可重复")
-    group.add_argument("--point", type=float, nargs=2, action="append", metavar=("LAT", "LON"), help="WGS84，可重复")
+    p.add_argument("--xy", type=float, nargs=2, action="append", default=[], metavar=("X", "Y"),
+                   help="左上角为原点，可重复，可与 --point 同用")
+    p.add_argument("--point", type=float, nargs=2, action="append", default=[], metavar=("LAT", "LON"),
+                   help="WGS84，可重复。同用时结果先列各 --xy，再列各 --point")
     a = parser.parse_args()
     try:
         if a.cmd == "convert":
+            if a.to == a.source:
+                raise ValueError("--from 与 --to 相同，无需换算")
             result = convert(a.lat, a.lon, a.source)
         elif a.cmd == "mosaic":
             result = mosaic(a)
         else:
+            if not a.xy and not a.point:
+                raise ValueError("至少给一个 --xy X Y 或 --point LAT LON")
             data = json.loads(a.meta.read_text(encoding="utf-8"))
-            result = ([locate(data, xy=p) for p in a.xy] if a.xy
-                      else [locate(data, point=p) for p in a.point])
+            result = [locate(data, xy=p) for p in a.xy]+[locate(data, point=p) for p in a.point]
         print(json.dumps(result, ensure_ascii=False, allow_nan=False))
     except (ValueError, OSError, TypeError, KeyError, ArithmeticError) as exc:
         parser.error(str(exc))

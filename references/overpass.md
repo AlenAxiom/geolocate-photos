@@ -58,4 +58,17 @@ python3 scripts/overpass.py --query '[out:json][timeout:25];node["power"="tower"
 
 默认 [overpass-api.de](https://overpass-api.de/api/interpreter)，短请求 GET，长请求 POST，可用 `--method post` 指定。默认实例连不上、限流或返回 5xx 时，不必等待，直接加 `--endpoint https://ovp.dresel.systems/api-as/interpreter` 改用亚洲备用实例，脚本报错里也会给出这个参数。备用实例只适合亚洲范围。地区覆盖与状态看 [公开实例目录](https://wiki.openstreetmap.org/wiki/Overpass_API)。范围和 QL 会发给所选服务，脚本不会上传照片。
 
+### 服务器都连不上
+
+备用实例也限流或超时，或要查整省范围时，改用离线包。[Geofabrik 中国页](https://download.geofabrik.de/asia/china.html)有分省的 `.osm.pbf`，多为几 MB 到上百 MB。[osm_extract.py](../scripts/osm_extract.py) 按标签取出点和线，需要 [osmium](toolbox.md#依赖与入口)，下载之后全程离线。
+
+```sh
+curl -L -o hainan.osm.pbf https://download.geofabrik.de/asia/china/hainan-latest.osm.pbf
+python3 scripts/osm_extract.py hainan.osm.pbf --tag highway=primary,secondary,tertiary,unclassified \
+  --bbox 18.90 109.60 19.00 109.75 -o roads.geojson
+python3 scripts/osm_extract.py hainan.osm.pbf --tag generator:source=wind --tag power=tower -o points.geojson
+```
+
+`--tag` 可重复，满足一条即可。线只要有一个节点落在 `--bbox` 内就整条保留，关系不展开。结果可直接交给 [sites.py 或 scan.py](scan.md) 沿路采样、批量比山形，相当于在整片路网上找机位。架空线路仍用 [powerlines.py](towers.md)，它会保留塔的先后顺序。发布时署名 OpenStreetMap 贡献者。
+
 公共实例共享资源，[按需小范围使用](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html)。HTTP 400 检查语法，429 等待限流解除，502/504、超时或 JSON 含 `remark` 时保留报错并缩小范围。`--timeout` 控制客户端等待，QL 中的 `[timeout:40]` 控制服务器预算，`--max-mb` 默认 8 MiB。删除超时参数不会解除服务器上限。无网时用 `--dry-run` 或缓存。报错不是零结果，零结果也不足以排除候选。

@@ -43,7 +43,9 @@ def brief(s):
 
 
 def fallback(endpoint):
-    return "" if endpoint.startswith(ASIA_URL) else f"亚洲范围可加 --endpoint {ASIA_URL} 改用备用实例。"
+    if endpoint.startswith(ASIA_URL):
+        return "备用实例也不可用时，可下载分省离线包，做法见 references/overpass.md 的“服务器都连不上”。"
+    return f"亚洲范围可加 --endpoint {ASIA_URL} 改用备用实例。"
 
 
 def fetch(query, endpoint, method, timeout, limit):

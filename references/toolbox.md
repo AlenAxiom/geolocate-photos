@@ -98,7 +98,7 @@ python3 scripts/camera.py pixel --width 1200 --heading 350 --focal35 18 --azimut
 
 第一例三个横坐标分别约为 305°、350°、16.565°。反查用 `--azimuth`，画外方向标为 `in_horizontal_fov=false`，背后方向的 `x_px` 为 `null`。若量的是太阳，可将结果与 `sun.py at` 的 `azimuth_deg` 对比，或传给 `sun.py times --azimuth` 查可行时段。
 
-坐标从原图左上边缘起，x 向右、y 向下，画面中心在图宽一半处。按近水平、无明显滚转的直线投影近似，角度与像素的关系为 `atan((x − 图宽/2) / 焦距像素)`。已知水平视场角用 `--fov`。只有 EXIF 的 35 mm 等效焦距时可用 `--focal35`，按横幅 36 mm 宽估算。竖拍、非 3:2 画幅、镜像、变形和裁切会改变对应关系。
+坐标从原图左上边缘起，x 向右、y 向下，画面中心在图宽一半处。`--x` 可以在画面外，例如道路的消失点。按近水平、无明显滚转的直线投影近似，角度与像素的关系为 `atan((x − 图宽/2) / 焦距像素)`。已知水平视场角用 `--fov`。只有 EXIF 的 35 mm 等效焦距时可用 `--focal35`，按横幅 36 mm 宽估算。竖拍、非 3:2 画幅、镜像、变形和裁切会改变对应关系。
 
 ### 地标有地图坐标，又知道它在照片里的 x
 
@@ -135,7 +135,7 @@ python3 scripts/horizon.py profile 31.24 121.50 --agl 20 --azimuth 270 300 --ste
 python3 scripts/horizon.py profile 35.52 138.74 --elevation 850 --azimuth 140 220 --zoom 10 --min-km 3 --max-km 25 --format csv
 ```
 
-`--agl` 加在 DEM 高程上，默认 1.7 米。`--elevation` 直接指定相机海拔（米）。`--azimuth 350 10` 可跨真北。每条射线给最大仰角 `elevation_deg`、对应地表距离 `distance_m`、地形海拔 `terrain_m` 和山脊经纬度。上海样例返回 7 行，第二例为富士山北侧的计算视点。按等效地球半径 `R/(1−k)` 计曲率与折射，`--refraction` 默认 1/7，设 0 可只算曲率。
+`--agl` 加在 DEM 高程上，默认 1.7 米。Copernicus 等地表模型含树冠和楼顶，林间道路的实际高度可能低于模型，可用负值，如 `--agl -8`。`--elevation` 直接指定相机海拔（米）。`--azimuth 350 10` 可跨真北。每条射线给最大仰角 `elevation_deg`、对应地表距离 `distance_m`、地形海拔 `terrain_m` 和山脊经纬度。上海样例返回 7 行，第二例为富士山北侧的计算视点。按等效地球半径 `R/(1−k)` 计曲率与折射，`--refraction` 默认 1/7，设 0 可只算曲率。
 
 ### 手选峰谷点，比较候选机位、朝向和视场角
 
@@ -150,6 +150,7 @@ python3 scripts/horizon.py match --candidate 35.52 138.74 --candidate 35.52 138.
 
 - `--heading` 和 `--fov` 可各给单值、起止值（每度）或“起点 终点 步长”，如 `--heading 350 10 --fov 40 70 2`。每个 `--candidate` 给一处纬经。多高度可写 `--agl 2 10 20` 或 `--agl 2 --agl 10 --agl 20`，绝对海拔 `--elevation` 同理。`--min-km` 可略过近处地形，只检查远山。
 - `ranking` 按各机位、高度组合的最小纵向 `rmse_px` 排序，`best_points` 给首名逐点预测和残差。`--format csv` 只输出排名。`--svg` 把蓝色地形线和橙色观察点画在新文件中，纵轴单独放大，不含原图。只有观察点覆盖的区段参与评分。
+- `warnings` 会指出候选过于集中、地形过粗和距离间隔过大等情况。它们说明这次比较还不能排除什么，不代表结果错误。
 - 按视场角决定透视比例，另拟合水平线的上下平移和小幅倾斜（`--max-tilt` 默认 3°，0 可固定水平）。任意列的估计水平行号为 `horizon_y + horizon_slope × (x − 图宽/2)`，可交给 `camera.py height`。相似山脊、焦距和高度可能相互补偿，像素误差不能直接换算成定位精度或楼层。
 
 ### 高对比剪影，想少选一些点

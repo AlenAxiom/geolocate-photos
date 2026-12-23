@@ -72,8 +72,8 @@ def prepare(a):
         raise ValueError("--span-m 需要非负的最小、最大档距，单位为米")
     if not 0 <= a.max_turn <= 180 or not 0 <= a.max_rmse_px < math.inf or a.top < 1:
         raise ValueError("--max-turn 取 0–180°，--max-rmse-px 为非负有限数，--top 至少为 1")
-    if not 0 <= a.agl < math.inf:
-        raise ValueError("--agl 需为非负有限数")
+    if not -100 <= a.agl < math.inf:
+        raise ValueError("--agl 需为不低于 -100 的有限数")
     if a.dem is None and a.cache:
         raise ValueError("高程核对需要显式指定 --dem，如 --dem terrarium --offline")
     a.focals = lenses(a)

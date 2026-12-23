@@ -2,7 +2,7 @@
 name: geolocate-photos
 description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁和机窗航拍。
 metadata:
-  version: "1.6.0"
+  version: "1.7.0"
 ---
 
 # 照片地理定位
@@ -45,7 +45,7 @@ Python 库装进独立虚拟环境，不改动系统 Python，命令见[依赖�
 | 从地标像素推机位和楼层 | [camera.py](references/toolbox.md#camerapy) 用 `pixel` 换算真方位，`calibrate` 标定镜头，`resect` 后方交会，`height` 估高差。可查[酒店窗景](references/maps.md) |
 | 楼群左右、远近共线、两条已知方位 | [geo.py](references/toolbox.md) 用 `view --fov --width` 预测横坐标，`align` 延长共线，`intersect` 求交，`distance` 量距 |
 | 太阳靠近山脊、可量影长或知道时刻 | [sun.py](references/toolbox.md) 用 `at` 核太阳方位，`events` 查晨昏，`times`、`latitudes` 反推时间或纬度 |
-| 多种地物相邻，如高铁桥跨高速、岸边有风机 | [Overpass 查询](references/overpass.md)，10 个模板，`overpass.py` 执行、筛交点、导出 GeoJSON 或 KML，默认服务器连不上时按报错提示加 `--endpoint` 换亚洲备用 |
+| 多种地物相邻，如高铁桥跨高速、岸边有风机 | [Overpass 查询](references/overpass.md)，10 个模板，`overpass.py` 执行、筛交点、导出 GeoJSON 或 KML，默认服务器连不上时按报错提示加 `--endpoint` 换亚洲备用。都连不上或要查整省时，用 [osm_extract.py](references/overpass.md#服务器都连不上) 读离线包 |
 | 底图错位、卫星图量点、想看另一日期的水位或云雪 | [maptiles.py 与 imagery.py](references/imagery.md) 拼图、像素与坐标互查、WGS84 与 GCJ-02 对照，查 Sentinel-2、JRC 与逐日影像 |
 | 中国街景、反向识图、房产或旅行相册、社交实拍 | [地图与图像来源](references/maps.md)，含识图上传入口、时光机、搜索词和坐标系 |
 | 网页内容靠脚本加载，直接抓取是空的 | [Lightpanda](references/toolbox.md#用-lightpanda-读网页) 无界面打开网页并输出 Markdown，可读携程航班时刻、机队列表和指定时刻的飞机位置 |

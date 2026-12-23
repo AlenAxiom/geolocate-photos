@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""用本机 FFmpeg 从图片或视频导出一张 PNG，可裁剪、镜像、提亮和放大。"""
+"""用本机 FFmpeg 从图片或视频导出一张 PNG，可裁剪、镜像、提亮和缩放。"""
 import argparse
 from pathlib import Path
 import shutil
@@ -40,15 +40,18 @@ def filters(a):
     if (a.gamma, a.brightness, a.contrast) != (1, 0, 1):
         vf.extend(["format=yuv444p",
                    f"eq=gamma={a.gamma}:brightness={a.brightness}:contrast={a.contrast}"])
-    if not 1 <= a.scale <= 8:
-        raise ValueError("--scale 须为 1–8 的整数")
+    if not .05 <= a.scale <= 20:
+        raise ValueError("--scale 范围 0.05–20，可用小数，小于 1 为缩小")
+    if a.scale > 8 and not (a.crop and a.crop[2]*a.crop[3]*a.scale**2 <= 1e8):
+        raise ValueError("超过 8 倍时需配合 --crop，且输出不超过 1 亿像素")
     if a.scale != 1:
-        vf.append(f"scale=iw*{a.scale}:ih*{a.scale}:flags=lanczos")
+        size = ":".join(f"'max(1,round({side}*{a.scale:.6f}))'" for side in ("iw", "ih"))
+        vf.append(f"scale={size}:flags=lanczos")
     return ",".join(vf)
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__+" 只写新文件，顺序为解码、裁剪、翻转、调光、放大。")
+    p = argparse.ArgumentParser(description=__doc__+" 只写新文件，顺序为解码、裁剪、翻转、调光、缩放。")
     p.add_argument("source", type=Path, help="本地图片或视频")
     p.add_argument("dest", type=Path, help="另存为新的 .png 文件")
     p.add_argument("--time", type=float, default=None, help="视频取帧时间，秒")
@@ -57,7 +60,8 @@ def main():
     p.add_argument("--gamma", type=float, default=1, help="大于 1 提亮暗部，默认 1")
     p.add_argument("--brightness", type=float, default=0, help="亮度偏移，默认 0")
     p.add_argument("--contrast", type=float, default=1, help="对比度，默认 1")
-    p.add_argument("--scale", type=int, default=1, help="Lanczos 插值倍率，默认 1")
+    p.add_argument("--scale", type=float, default=1,
+                   help="Lanczos 插值倍率，可用小数，默认 1。超过 8 需配合 --crop，最大 20")
     a = p.parse_args()
     program = shutil.which("ffmpeg")
     if not program:

@@ -460,7 +460,23 @@ def match(args, terrain, distances):
     for row in ranking:
         row.update({key: round(row[key], 8) for key in best})
         row["heading_deg"] %= 360
-    return fit_report(args, best, slope, ranking, points, fovs, angles, profile)
+    report = fit_report(args, best, slope, ranking, points, fovs, angles, profile)
+    reach = max(geo.distance(sites[0], p) for p in sites)
+    if reach < 5000:
+        report["warnings"].append("候选只有一处，或都在几公里内。误差小只说明此处说得通，没有排除别处相似的山形，"
+                                  "可加入其他地区的候选，或用 scan.py 扫描更大范围")
+    return report
+
+
+def coarse_dem(args, ranking):
+    """Metres per DEM cell when too coarse to separate the leading sites."""
+    top = ranking[0]
+    if args.dem == "terrarium":
+        cell = 156543*m.cos(m.radians(top["lat"]))/2**args.zoom
+    else:
+        cell = 90 if args.dem == "cop90" else 0
+    rivals = [r["rmse_px"] for r in ranking if (r["lat"], r["lon"]) != (top["lat"], top["lon"])]
+    return cell if cell > 40 and rivals and min(rivals) < 1.5*top["rmse_px"]+.5 else None
 
 
 def fit_report(args, best, slope, ranking, points, fovs, angles, profile):
@@ -489,7 +505,16 @@ def fit_report(args, best, slope, ranking, points, fovs, angles, profile):
     if max(abs(y-y0-(x-x0)*(y1-y0)/(x1-x0)) for x, y in points) < 1:
         warnings.append("采样轮廓接近直线，难以辨别朝向")
     if len(ranking) > 1 and ranking[1]["rmse_px"]-ranking[0]["rmse_px"] < .5:
-        warnings.append("前两名误差相差不足半个像素，需独立地标核验")
+        warnings.append("前两名误差相差不足半个像素，可缩小朝向步长复算，并用独立地标核验")
+    cell = coarse_dem(args, ranking)
+    if cell:
+        warnings.append(f"当前高程约 {cell:.0f} 米一格，前几处误差相近，粗地形可能分不出高下。"
+                        "可只对靠前的候选换 --dem cop30，并减小朝向、--step 和 --step-m 的步长复算")
+    # A ridge a few samples away can fall between them and hide the true site.
+    near = sorted(row["distance_m"] for row in projected)[len(projected)//4]
+    if near < 10*args.step_m:
+        warnings.append(f"有不少山脊近在 {near:.0f} 米左右，--step-m {args.step_m:g} 偏粗，可能漏掉正确机位。"
+                        f"可改用 --step-m {max(10, near/10):.0f} 左右重算")
     if len(fovs) > 1 and best["fov_deg"] in (fovs[0], fovs[-1]):
         warnings.append("最佳视场角位于网格边缘，可检查搜索范围")
     return {"width": args.width, "ranking": ranking, "best_points": projected, "warnings": warnings}
@@ -516,8 +541,8 @@ def profile(args, terrain, distances):
 
 def setup(args):
     args.heights = args.elevation or args.agl or [1.7]
-    if not all(m.isfinite(h) and (args.elevation is not None or h >= 0) for h in args.heights):
-        raise ValueError("高度须为有限数，离地高度非负，如 --agl 2 或 --elevation 800")
+    if not all(m.isfinite(h) and (args.elevation is not None or h >= -100) for h in args.heights):
+        raise ValueError("高度须为有限数，离地高度不低于 -100，如 --agl 2 或 --elevation 800")
     if args.cmd == "profile" and len(args.heights) != 1:
         raise ValueError("profile 每次计算一个高度，如 --agl 2。多高度比对可用 match --agl 2 10 20")
     if not 0 < args.min_km <= args.max_km <= 500:
@@ -588,7 +613,8 @@ def add_trace_args(p, scan=False, single=False):
     heights = p.add_mutually_exclusive_group()
     options = {"action": "append"} if single else {"action": "extend", "nargs": "+"}
     suffix = "，每次一个值" if single else "，可列举或重复选项"
-    heights.add_argument("--agl", type=float, **options, help="相机高于 DEM 的米数，默认 1.7"+suffix)
+    heights.add_argument("--agl", type=float, **options, help="相机高于 DEM 的米数，默认 1.7。"
+                         "地表模型含树冠或楼顶时可为负，如 --agl -8"+suffix)
     heights.add_argument("--elevation", type=float, **options, help="直接指定相机海拔，米"+suffix)
     p.add_argument("--step", type=float, default=1 if scan else .25, help="方位采样间隔，默认 %(default)s 度")
     p.add_argument("--min-km", type=float, default=.2, help="视线采样起点，默认 0.2 km")

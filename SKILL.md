@@ -2,7 +2,7 @@
 name: geolocate-photos
 description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁和机窗航拍。
 metadata:
-  version: "1.8.0"
+  version: "1.9.0"
 ---
 
 # 照片地理定位
@@ -38,6 +38,7 @@ Python 库装进独立虚拟环境，不改动系统 Python，命令见[依赖�
 
 | 手头的线索或难点 | 可用的工具和材料 |
 |---|---|
+| 还不知道在哪一带，候选太多，或查了一轮全部落空 | [从零到候选名单](references/narrow.md) 列出各种入口、适合的照片和对应工具，含俯视草图与名单排除的例子 |
 | 字太小、疑似镜像、原图含 GPS | [本地工具](references/toolbox.md)的 `prepare.py`、`exif.py`，裁剪、翻转、提亮或只读元数据 |
 | 远山天际线、只有山形轮廓 | [horizon.py](references/toolbox.md#horizonpy) 用 `profile` 算 DEM 仰角和距离，`extract` 取剪影，`match` 搜朝向和视场角、给机位排序并叠图 |
 | 只有大致范围，或候选散在水边、道路、索道上 | [scan.py 与 sites.py](references/scan.md) 按网格、分类水体、GeoJSON 或坐标表批量比山形，可续算、分组看排名、换高程源 |

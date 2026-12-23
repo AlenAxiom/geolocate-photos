@@ -51,4 +51,4 @@ python3 scripts/pose.py view.json
 - `alternatives` 是其他局部解，`score_gap` 小表示现有观测分不开。`starts` 比较各起点能达到的最好得分，起点不限制最终位置。
 - `warnings` 汇总上述可疑之处。
 
-误差小只说明这组对应关系自洽。相似的弯道、成排的房屋可能给出同样自洽的错误答案，把候选弯道分别写成观测文件比较，或留一组不参与拟合的地物，会更有把握。还不知道在哪一带时，先用 [scan.py](scan.md)、[towers.py](towers.md) 或[地图查询](overpass.md)缩小范围。
+误差小只说明这组对应关系自洽。相似的弯道、成排的房屋可能给出同样自洽的错误答案，把候选弯道分别写成观测文件比较，或留一组不参与拟合的地物，会更有把握。还不知道在哪一带时，看[从零到候选名单](narrow.md)，或直接用 [scan.py](scan.md)、[towers.py](towers.md) 或[地图查询](overpass.md)缩小范围。

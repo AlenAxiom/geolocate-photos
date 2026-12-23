@@ -11,7 +11,7 @@ python3 scripts/terrain.py check
 uv run --no-project --with numpy --with rasterio --with pillow python scripts/terrain.py check
 ```
 
-批量加速只需 NumPy。Copernicus、GeoTIFF、分类水体和 Sentinel-2 切片用 NumPy 与 Rasterio。拼图输出 PNG 才用 Pillow。可把示例末尾的 `scripts/terrain.py check` 换为其他脚本及参数，或在已有虚拟环境用 `python3 -m pip install numpy rasterio pillow`，只选用得上的包。可选库对 Python 版本的要求可能更高。
+批量加速只需 NumPy，[远近景联合解算](pose.md)必须有 NumPy。Copernicus、GeoTIFF、分类水体和 Sentinel-2 切片用 NumPy 与 Rasterio。拼图输出 PNG 才用 Pillow。可把示例末尾的 `scripts/terrain.py check` 换为其他脚本及参数，或在已有虚拟环境用 `python3 -m pip install numpy rasterio pillow`，只选用得上的包。可选库对 Python 版本的要求可能更高。
 
 ### 按用户的选择补齐环境
 
@@ -25,7 +25,7 @@ python3 -m venv "$GEO_ENV"
 ```
 
 - **全部补齐**　运行上面整段。缺 FFmpeg 或 ExifTool 时再用系统包管理器安装，macOS 可用 `brew install ffmpeg exiftool`，Debian 或 Ubuntu 可用 `sudo apt install ffmpeg libimage-exiftool-perl`。缺 Lightpanda 时，macOS 可用 `brew install lightpanda-io/browser/lightpanda`，Linux 按[官方安装说明](https://lightpanda.io/docs/open-source/installation)，Windows 走 WSL2。这几项会装到系统里，需要管理员权限时先告诉用户。
-- **仅必要**　把安装那行换成用得上的包。大范围山形扫描用 `numpy`，Copernicus、GeoTIFF 和 Sentinel-2 切片用 `numpy rasterio`，PNG 拼图用 `pillow`，读取 `.osm.pbf` 用 `osmium>=4`，裁剪或提亮图片用 FFmpeg，读取靠脚本加载的网页用 Lightpanda。
+- **仅必要**　把安装那行换成用得上的包。大范围山形扫描和联合解算用 `numpy`，Copernicus、GeoTIFF 和 Sentinel-2 切片用 `numpy rasterio`，PNG 拼图用 `pillow`，读取 `.osm.pbf` 用 `osmium>=4`，裁剪或提亮图片用 FFmpeg，读取靠脚本加载的网页用 Lightpanda。
 - **不补齐**　不运行安装命令，也不用 `uv run --with`，它同样会下载依赖。
 
 [输电塔几何搜索](towers.md)可直接读 Overpass JSON、GeoJSON 或已有线路库。仅从 `.osm.pbf` 提取线路需要 `osmium>=4`，可用 `terrain.py check` 查版本。
@@ -112,7 +112,7 @@ python3 scripts/camera.py resect --width 1200 --fov-range 45 110 \
 ```
 
 - 每个 `--landmark` 给纬度、经度、像素 x。机位已知时，`calibrate 纬度 经度` 用两处以上地标估计朝向和视场角。第一例应朝向真北，水平视场角约 90°。
-- 机位未知时，`resect` 用三处以上地标和已知视场角做后方交会。视场角也未知需要至少四处，可用 `--fov-range` 缩小范围。后两例机位都在 (0, 0) 附近。若只知道两对地标分别重叠，可用 `geo.py align`。
+- 机位未知时，`resect` 用三处以上地标和已知视场角做后方交会。视场角也未知需要至少四处，可用 `--fov-range` 缩小范围。后两例机位都在 (0, 0) 附近。若只知道两对地标分别重叠，可用 `geo.py align`。还有远山或道路可用时，[pose.py](pose.md) 能一起解，并给出俯仰和海拔。
 - 输出 `heading_deg`、`fov_deg`、`focal_px`，附逐点预测值、预测减观测的残差和均方根误差 `rmse_px`、`rmse_deg`。交会以局部圆弧求初值，再用球面方位迭代，适合城市尺度。`position_m_per_px` 是各 x 独立扰动 1 像素标准差时机位的估计均方根位移，未含地图或镜头误差。
 - 地标挤在同一侧、与机位近乎共圆或刚好够解时，低误差也可能有多解。`alternatives` 列出找到的近似解，未保证搜尽。用分布较宽、距离不同的地标和留出的核验点更容易区分。
 

@@ -2,7 +2,7 @@
 name: geolocate-photos
 description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁和机窗航拍。
 metadata:
-  version: "1.7.0"
+  version: "1.8.0"
 ---
 
 # 照片地理定位
@@ -42,6 +42,7 @@ Python 库装进独立虚拟环境，不改动系统 Python，命令见[依赖�
 | 远山天际线、只有山形轮廓 | [horizon.py](references/toolbox.md#horizonpy) 用 `profile` 算 DEM 仰角和距离，`extract` 取剪影，`match` 搜朝向和视场角、给机位排序并叠图 |
 | 只有大致范围，或候选散在水边、道路、索道上 | [scan.py 与 sites.py](references/scan.md) 按网格、分类水体、GeoJSON 或坐标表批量比山形，可续算、分组看排名、换高程源 |
 | 能量出同一排输电塔的位置或像高 | [towers.py 与 powerlines.py](references/towers.md) 用三座以上的横坐标搜离线 OSM 线路，比较塔位、机位、朝向、焦距和逐塔残差 |
+| 已知大致在哪，手里有远山，还有近处能在地图上量到坐标的房角、塔或道路 | [pose.py](references/pose.md) 把远近各类观测一起解，求机位、朝向、俯仰、滚转和视场角，并逐组去掉看机位稳不稳 |
 | 从地标像素推机位和楼层 | [camera.py](references/toolbox.md#camerapy) 用 `pixel` 换算真方位，`calibrate` 标定镜头，`resect` 后方交会，`height` 估高差。可查[酒店窗景](references/maps.md) |
 | 楼群左右、远近共线、两条已知方位 | [geo.py](references/toolbox.md) 用 `view --fov --width` 预测横坐标，`align` 延长共线，`intersect` 求交，`distance` 量距 |
 | 太阳靠近山脊、可量影长或知道时刻 | [sun.py](references/toolbox.md) 用 `at` 核太阳方位，`events` 查晨昏，`times`、`latitudes` 反推时间或纬度 |

@@ -20,6 +20,7 @@ class Site:
     along_m: float = None
     axis_deg: float = None
     offset_m: float = None
+    look_deg: float = None
 
 
 def bbox_ok(bbox):
@@ -54,7 +55,7 @@ def csv_sites(path):
             try:
                 pos = geo.point(float(row["lat"]), float(row["lon"]))
                 params = [float(row[k]) if row.get(k) else None
-                          for k in ("along_m", "axis_deg", "offset_m")]
+                          for k in ("along_m", "axis_deg", "offset_m", "look_deg" if "look_deg" in row else "heading_deg")]
                 if None in row or not all(v is None or math.isfinite(v) for v in params):
                     raise ValueError
             except (TypeError, ValueError) as exc:
@@ -208,7 +209,7 @@ def shore_sites(path, bbox, spacing, water, land, near_m=None):
 
 def add_args(p):
     source = p.add_mutually_exclusive_group()
-    source.add_argument("--sites", type=Path, help="有 lat,lon 表头的 WGS84 CSV，可带 name、source_id")
+    source.add_argument("--sites", type=Path, help="有 lat,lon 表头的 WGS84 CSV，可带 name、source_id，以及已知朝向 heading_deg")
     source.add_argument("--features", type=Path, help="GeoJSON 的点、道路、岸线或面边界，可接 overpass.py 输出")
     source.add_argument("--mask", type=Path, help="本地分类 GeoTIFF，取与水相邻的陆地像元，需 Rasterio")
     p.add_argument("--bbox", type=float, nargs=4, metavar=("S", "W", "N", "E"),

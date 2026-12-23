@@ -128,6 +128,8 @@
 
 ## 电力与风机
 
+能数出几台风机、烟囱或水塔，又不知道在哪一带时，用 [landmarks.py](landmarks.md) 按它们的横坐标和像高反查机位。成排的输电塔用 [towers.py](towers.md)。
+
 - **电线杆和高压塔**　单杆、双杆、横担和相邻间距可区分重复花坛。四排斜塔与田边可检验车道。山间用电线延伸方向与山脊交角筛选，OSM 区分 power=pole、tower 与 line。（BV1jjN2zdEQH、BV1UeYQ62Eq3、BV1ze2JY5EMV）
 
 - **风机排布与半径**　区分两排塔筒和透视重叠的一排。看是否靠海、有公路和自行车道。“隔两座山”在当地实量约 3 km 才放宽到 5 km，不套用到别的山区。（BV1ze2JY5EMV、BV1rJsae2E2M）

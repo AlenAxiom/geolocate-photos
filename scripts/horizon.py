@@ -150,6 +150,11 @@ class Terrain:
             raise ValueError("超过 --max-tiles 上限，请缩小范围、降低 --zoom 或按需调高上限")
         name = f"{self.zoom}/{key[0]}/{y}.png"
         path = self.cache/name
+        if not path.is_file() and not self.offline:
+            import terrain
+            with terrain.LOCK:  # Another worker may be fetching the same tile.
+                if not path.is_file():
+                    self.download(name, path)
         if path.is_file():
             try:
                 with path.open("rb") as stream:
@@ -157,32 +162,33 @@ class Terrain:
             except (OSError, ValueError) as exc:
                 raise ValueError(f"缓存瓦片 {path} 读取失败，请检查文件或更换 --cache。{exc}") from exc
         else:
-            if self.offline:
-                raise ValueError(f"--offline 缺少瓦片 {path}，请补齐缓存或允许联网后重试")
-            url = f"{SOURCE}/{name}"
-            try:
-                with urllib.request.urlopen(url, timeout=self.timeout) as stream:
-                    data = read_limited(stream, 1 << 20)
-                heights = elevations(data)
-            except (OSError, ValueError, HTTPException) as exc:
-                raise ValueError(f"无法取得地形瓦片 {url}。{exc}。可重试或用 --offline 和已有缓存") from exc
-            path.parent.mkdir(parents=True, exist_ok=True)
-            # Never expose a partial download as a valid cache entry.
-            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-                temporary = Path(tmp.name)
-                try:
-                    tmp.write(data)
-                    tmp.close()
-                    temporary.replace(path)
-                finally:
-                    temporary.unlink(missing_ok=True)
-            self.downloads += 1
+            raise ValueError(f"--offline 缺少瓦片 {path}，请补齐缓存或允许联网后重试")
         self.seen.add(key)
         # At most 32 MiB of decoded tiles, independent of the network budget.
         if len(self.tiles) >= 128:
             self.tiles.popitem(last=False)
         self.tiles[key] = heights
         return heights
+
+    def download(self, name, path):
+        url = f"{SOURCE}/{name}"
+        try:
+            with urllib.request.urlopen(url, timeout=self.timeout) as stream:
+                data = read_limited(stream, 1 << 20)
+            elevations(data)
+        except (OSError, ValueError, HTTPException) as exc:
+            raise ValueError(f"无法取得地形瓦片 {url}。{exc}。可重试或用 --offline 和已有缓存") from exc
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Never expose a partial download as a valid cache entry.
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+            temporary = Path(tmp.name)
+            try:
+                tmp.write(data)
+                tmp.close()
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
+        self.downloads += 1
 
     def sample(self, lat, lon):
         if not -MERCATOR_LIMIT <= lat <= MERCATOR_LIMIT:
@@ -504,7 +510,8 @@ def fit_report(args, best, slope, ranking, points, fovs, angles, profile):
     x1, y1 = points[-1]
     if max(abs(y-y0-(x-x0)*(y1-y0)/(x1-x0)) for x, y in points) < 1:
         warnings.append("采样轮廓接近直线，难以辨别朝向")
-    if len(ranking) > 1 and ranking[1]["rmse_px"]-ranking[0]["rmse_px"] < .5:
+    key = "score" if "score" in ranking[0] else "rmse_px"
+    if len(ranking) > 1 and ranking[1][key]-ranking[0][key] < .5:
         warnings.append("前两名误差相差不足半个像素，可缩小朝向步长复算，并用独立地标核验")
     cell = coarse_dem(args, ranking)
     if cell:
@@ -549,7 +556,14 @@ def setup(args):
         raise ValueError("需要 0 < --min-km ≤ --max-km ≤ 500")
     if not 0.01 <= args.step <= 90 or not 0 <= args.refraction < 1:
         raise ValueError("--step 须为 0.01–90 度，--refraction 在 [0,1) 内")
+    if not 0 <= args.step_ratio <= .5:
+        raise ValueError("--step-ratio 须在 0–0.5 之间，如 0.02 表示间隔随距离放大到 2%")
     distances = grid(args.min_km*1000, args.max_km*1000, args.step_m)
+    if args.step_ratio:
+        d, distances = args.min_km*1000, []
+        while d <= args.max_km*1000:
+            distances.append(d)
+            d += max(args.step_m, d*args.step_ratio)
     if distances[-1] < args.max_km*1000 - 1.e-6:
         distances.append(args.max_km*1000)
     return distances
@@ -566,7 +580,7 @@ def dem_info(args, terrain):
     meta = {"source": CREDIT, "zoom": args.zoom} if args.dem == "terrarium" else terrain.info
     return dict(meta, tiles=len(terrain.seen), downloaded=terrain.downloads,
                 refraction=args.refraction, min_km=args.min_km, max_km=args.max_km,
-                step_m=args.step_m, step_deg=args.step if args.cmd == "profile" else 360/m.ceil(360/args.step))
+                step_m=args.step_m, step_ratio=args.step_ratio, step_deg=args.step if args.cmd == "profile" else 360/m.ceil(360/args.step))
 
 
 def run(args):
@@ -620,6 +634,8 @@ def add_trace_args(p, scan=False, single=False):
     p.add_argument("--min-km", type=float, default=.2, help="视线采样起点，默认 0.2 km")
     p.add_argument("--max-km", type=float, default=20, help="视线采样终点，默认 20 km")
     p.add_argument("--step-m", type=float, default=200 if scan else 80, help="沿视线的距离间隔，默认 %(default)s m")
+    p.add_argument("--step-ratio", type=float, default=0,
+                   help="距离间隔随距离放大，如 0.02 取 --step-m 与 2%% 距离中较大者。近处细、远处粗，默认 0 不放大")
     p.add_argument("--refraction", type=float, default=1/7, help="大气折射系数，默认 1/7，设 0 仅算曲率")
     add_dem_args(p, scan)
 

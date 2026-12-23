@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """检查可选依赖或查询一点的 DEM 高程。NumPy、Rasterio 只在需要时加载。"""
 import argparse
+import contextlib
 import json
 import math
 import shutil
@@ -17,6 +18,7 @@ import geo
 
 CREDIT = "https://registry.opendata.aws/copernicus-dem/"
 COP = {"cop30": 3600, "cop90": 1200}
+LOCK = contextlib.nullcontext()  # scan.py --jobs swaps in a lock shared by its workers.
 
 
 def optional(name):
@@ -182,8 +184,11 @@ class Raster:
                     return ds.read(1, masked=True, out_dtype="float32").filled(self.np.nan)
 
             checked = []
-            self.downloads += cached_file(url, path, self.offline, self.timeout, 128,
-                                          lambda p: checked.append(read(p)))
+            if not path.is_file():
+                # A second worker waiting here finds the file already cached.
+                with LOCK:
+                    self.downloads += cached_file(url, path, self.offline, self.timeout, 128,
+                                                  lambda p: checked.append(read(p)))
             data = checked[0] if checked else read(path)
         self.seen.add(key)
         # Bound the working set independently of how many files are on disk.
@@ -259,11 +264,11 @@ class Rays:
         self.drop, self.sine = 2*np.sin(d/(2*r))**2, np.sin(d/r)
         self.chunk = max(1, 200000//len(d))
 
-    def trace(self, source, site, eyes):
+    def heights(self, source, site):
+        """Elevation relative to the tangent plane, horizontal range and raw height, by chunk."""
         np = self.np
         phi = math.radians(site[0])
         sp, cp = math.sin(phi), math.cos(phi)
-        result = [[] for _ in eyes]
         for start in range(0, len(self.angles), self.chunk):
             a = self.angles[start:start+self.chunk, None]
             sin_lat = sp*self.cos_d+cp*np.cos(a)*self.sin_d
@@ -282,14 +287,31 @@ class Rays:
                 def tile(tx, ty):
                     return np.frombuffer(source.tile(tx, ty), dtype=np.float32).reshape(256, 256)
                 z = bilinear(np, tile, x, np.clip(y, 0, size-1), 256, 256)
-            vertical = z-(self.effective+z)*self.drop
-            horizontal = (self.effective+z)*self.sine
+            yield z-(self.effective+z)*self.drop, (self.effective+z)*self.sine, z
+
+    def trace(self, source, site, eyes):
+        np = self.np
+        result = [[] for _ in eyes]
+        for vertical, horizontal, z in self.heights(source, site):
             for i, eye in enumerate(eyes):
                 slopes = (vertical-eye)/horizontal
                 k = slopes.argmax(axis=1)
                 indices = np.arange(len(k)), k
                 result[i].extend(zip(slopes[indices].tolist(), self.d[k].tolist(), z[indices].tolist()))
         return result
+
+    def bands(self, source, site, eyes, starts):
+        """Steepest slope and its sample index within each distance band, for every eye."""
+        np = self.np
+        parts = [[] for _ in eyes]
+        ends = [*starts[1:], len(self.d)]
+        for vertical, horizontal, z in self.heights(source, site):
+            rows = np.arange(len(z))
+            for part, eye in zip(parts, eyes):
+                slopes = (vertical-eye)/horizontal
+                where = np.stack([a+slopes[:, a:b].argmax(axis=1) for a, b in zip(starts, ends)], axis=1)
+                part.append((slopes[rows[:, None], where], where, z[rows[:, None], where]))
+        return [tuple(np.concatenate(v) for v in zip(*part)) for part in parts]
 
 
 def main():

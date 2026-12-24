@@ -8,13 +8,13 @@
 
 ## 能做什么
 
-- **找出大致地点**　按文字、建筑、植被、地形、道路、天空等线索列候选，也可以批量识图。
+- **找出大致地点**　按文字、建筑、植被、地形、道路、天空等线索列候选，也可以批量识图，或按几栋楼的摆法找小区。
 - **算出精确位置**　用远山轮廓、输电塔、风机、道路和地标反推拍摄点与朝向。
-- **推断时间**　用太阳方位、影长、卫星影像和工程进度缩小日期。
+- **推断时间**　用太阳方位、影长、当天的天气、卫星影像和工程进度缩小日期。
 
 技能提供工具、入口和常见误判，不规定固定步骤。完整清单见 [SKILL.md](SKILL.md)。
 
-方法整理自 B 站 UP 主「地图侦探」的公开视频，来源见[案例](references/cases.md)和[核对记录](references/sources.md)。
+方法整理自公开的解题视频，[案例索引](references/cases.md)里每条都附原视频链接。
 
 ## 安装
 
@@ -28,7 +28,17 @@ git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.claude/skills/geo
 git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.agents/skills/geolocate-photos
 ```
 
-新开一个会话，附上照片问“这是哪里”。以后在该目录运行 `git pull` 更新。
+以后在该目录运行 `git pull` 更新。
+
+## 使用
+
+新开一个会话，附上照片直接问，例如：
+
+- “这是哪里？知道是哪座山就行。”
+- “找出精确的拍摄点和朝向，说明误差。”
+- “我猜是这个小区，帮我核对一下。”
+
+拍摄日期、IP 属地、同组的其他照片都能缩小范围，有就一起给。开始时它会先问几件事，比如能否上传图片、要答到多细。
 
 ## 运行环境
 
@@ -45,7 +55,7 @@ git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.agents/skills/geo
 | ExifTool | 读取更完整的照片元数据 |
 | Lightpanda | 读取靠脚本加载的网页 |
 
-运行 `python3 scripts/terrain.py check` 可查看缺什么。技能开始时会先问你要不要补齐，不会自行安装。
+运行 `python3 scripts/terrain.py check` 可查看缺什么。技能会先问你要不要补齐，不会自行安装。
 
 ## 隐私
 
@@ -60,4 +70,6 @@ git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.agents/skills/geo
 
 ## 许可
 
-[MIT](LICENSE)。贡献者见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
+代码和文档采用 [MIT](LICENSE)。脚本联网取得的数据各有许可，其中 `scripts/layout.py` 使用的建筑轮廓来自 GlobalBuildingAtlas（CC BY-NC 4.0），不得商用。
+
+贡献者见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。

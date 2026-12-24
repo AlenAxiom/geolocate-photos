@@ -37,7 +37,7 @@ metadata:
 | 数得出几台风机、几根烟囱、几座水塔，或一排输电塔 | [landmarks.py 与 towers.py](references/landmarks.md)，用排列反查机位、朝向和焦距 |
 | 知道日期、钟点，看得见天色、影子、云雪 | [weather.py、sun.py 与历史云图](references/environment.md)，批量查各地当天的天气，另有潮位、植被和统计资料 |
 | 机翼、舷窗、低空飞机、跑道 | [航空工具](references/aviation.md)，机队、航迹回放，`runway.py` 筛机场 |
-| 想找相似题 | [地图侦探的 57 个案例](references/cases.md)，[片中工具的核对记录](references/sources.md) |
+| 想找相似题 | [案例索引](references/cases.md)，[片中工具的核对记录](references/sources.md) |
 
 ## 算出机位，核对答案
 

@@ -9,7 +9,7 @@
 | [BV1fKMQzUEQx](https://www.bilibili.com/video/BV1fKMQzUEQx) | 真人与 o3 八组对照 | 电塔、高铁桥、河道用 Overpass 联查。成都幕墙靠翻转识图追楼盘相册。日落港湾要核左右，池塘 GPS 可造假。 |
 | [BV16V411c7ET](https://www.bilibili.com/video/BV16V411c7ET) | 路牌、地标和夜航入门 | 百度地图按招牌与多路名还原路网，全景回看桥名。识图保留桥谷、双岛机场或三路围圆，旋转卫星图核对。 |
 
-## 道路（11）
+## 道路（12）
 
 | 视频 | 题面 | 突破、工具与验证范围 |
 |---|---|---|
@@ -24,8 +24,9 @@
 | [BV1QN4y117ah](https://www.bilibili.com/video/BV1QN4y117ah) | 烟雾隧道外的红色悬索桥 | 百度地图排除热门答案。仪表文字、墙上数字暴露镜像，翻转后 Earth 3D 核泸定洞口，事故通报与天气补时间。 |
 | [BV1194y137GY](https://www.bilibili.com/video/BV1194y137GY) | 黄出租车与槟榔林 | 55688 官网定台湾，产区叠贴山高速，Google 街景核混凝土底护栏、橙白屋顶和垂直温室，定位草屯。 |
 | [BV1dG411k7wu](https://www.bilibili.com/video/BV1dG411k7wu) | 行业招牌与黑白路缘石 | 对照多车的区域代码和维基资料，以 PADI 识别行业，用 Google 街景核弯道。招牌可能只标认证机构。 |
+| [BV1gN3G6mE43](https://www.bilibili.com/video/BV1gN3G6mE43) | 站台上的空动车与绿皮车 | 车组号在 rail.re 查近期车次，沿停站逐站比雨棚、无砟轨道，找到青岛北站。再用两车停靠时间与相邻站台互筛。普速车次未见拍摄者确认。 |
 
-## 航空（9）
+## 航空（11）
 
 | 视频 | 题面 | 突破、工具与验证范围 |
 |---|---|---|
@@ -38,6 +39,8 @@
 | [BV1Hw411i7HR](https://www.bilibili.com/video/BV1Hw411i7HR) | 低飞机影与厂房 | 卫星图沿跑道两端找扇形轨道，倾斜比绿色条纹顶、折墙方塘与津滨高速。能读 34L，未排除反向起飞。 |
 | [BV1pV411P7wP](https://www.bilibili.com/video/BV1pV411P7wP) | 注册号遮挡与穿山长带 | Flightradar24 仅作演示。按宽度和白边改查人工渠，沿南水北调中线用 3D 核大磨山开挖面与村口。 |
 | [BV1zj41127fq](https://www.bilibili.com/video/BV1zj41127fq) | 跳伞前后两个角度 | 百度与 wee 旅给项目城市，斜视核成对水库，俯视核神州半岛。作者自述已熟悉地点，接待处不代表离机点。 |
+| [BV1vy4y1t7cR](https://www.bilibili.com/video/BV1vy4y1t7cR) | 火车窗外乌云下的飞机 | 飞机在窗中几乎不动，假设进近方向与铁路大致平行。Earth 打开机场和铁路图层，以牧场、房屋次序核到布鲁塞尔机场东侧。航班和车次未完整验证。 |
+| [BV1Fv411V7cQ](https://www.bilibili.com/video/BV1Fv411V7cQ) | 机翼下的黄土沟壑与宽河 | 水面淡痕当作桥，把晋陕间黄河缩到 26 个跨河点，再比河弯、山脊和两侧弯路，指向石清黄河大桥。未见题主确认。 |
 
 ## 旧照（9）
 
@@ -53,7 +56,7 @@
 | [BV1Jm42137gf](https://www.bilibili.com/video/BV1Jm42137gf) | 长城箭窗 | 百度识图追到美篇相册，Earth 核近远山和独立烽火台。抖音晴天长视频看铭牌，用 720云比对砖墙细节。 |
 | [BV1y4421U72G](https://www.bilibili.com/video/BV1y4421U72G) | 乡间土路旧照 | 抖音实拍补 3D 高程误差，Earth 旧图找石坡，将峰与坡、坳与谷两组视线的交点同路网比对，保留估计误差。 |
 
-## 城市（8）
+## 城市（11）
 
 | 视频 | 题面 | 突破、工具与验证范围 |
 |---|---|---|
@@ -65,6 +68,9 @@
 | [BV1yh4y1B7sg](https://www.bilibili.com/video/BV1yh4y1B7sg) | 窗外黄车与快速路 | 成组车色给候选，百度卫星图叠山、水、楼、路，街景核护栏，酒店相册的眺望远景核蓝步道和重庆内环。 |
 | [BV1rN411E7dQ](https://www.bilibili.com/video/BV1rN411E7dQ) | 低太阳、灯杆与拱桥 | 模糊中文难读，百度识图单裁灯杆标识锁南沙，按明珠湾大桥反推路口，卫星图核标线、树和转角。 |
 | [BV1yu4y1z7JF](https://www.bilibili.com/video/BV1yu4y1z7JF) | 绿拱顶、河弯与山塔 | 光伏板和树影估朝向，卫星图比桥位与两岸走向。百度全景从不同方向核山塔与场馆轮廓，只能判断大致区域。 |
+| [BV13K4y1s7qQ](https://www.bilibili.com/video/BV13K4y1s7qQ) | 弧形玻璃楼与路面阴影 | 公交、路缘和临街绿地找到仰光一处湖边建筑，街景核门厅。估楼高约 10 米，在 SunCalc 里让影子刚压过第一条车道，得 08:39，题主公布 08:40。 |
+| [BV1Zm4y127dv](https://www.bilibili.com/video/BV1Zm4y127dv) | 逆光里的地铁站玻璃棚 | 出口样式指向贵阳，放大玻璃看到镜头背后的 201 大厦，缩到国际生态会议中心站附近。具体出口未证实。 |
+| [BV1Am4y1c7hx](https://www.bilibili.com/video/BV1Am4y1c7hx) | 星空下树后的格构塔 | 识图无果，改查航空警示灯用途推塔的类别，再以塔尖分段和圆盘核到长沙岳麓山电视塔。星星只估出季节和钟点，机位未公开。 |
 
 ## 天气（5）
 
@@ -76,7 +82,7 @@
 | [BV1J64y1P7YV](https://www.bilibili.com/video/BV1J64y1P7YV) | 有时间的黄昏水面剪影 | 历史云图与暮光筛滇北，Overpass 导出水系，Earth 3D 看夹缝远山与 V 形半岛，用不同时期水位复核库区。 |
 | [BV1Eg4y1U79X](https://www.bilibili.com/video/BV1Eg4y1U79X) | 黑色夕照里一座桥 | 提亮找桥、远山、塔吊，分日出和日落画两图。同源视频露白塔，识图后在 Earth 与百度全景核增城雁塔。 |
 
-## 地貌（10）
+## 地貌（11）
 
 | 视频 | 题面 | 突破、工具与验证范围 |
 |---|---|---|
@@ -90,6 +96,7 @@
 | [BV1284y127WT](https://www.bilibili.com/video/BV1284y127WT) | 海外金色沙滩剪影 | 密集桅杆提示游艇港。Google 图片换当地名与 Atardecer，Earth 查高地和堤上固定建筑，出题人确认海滩与城市。 |
 | [BV1H94y1Y72h](https://www.bilibili.com/video/BV1H94y1Y72h) | 海湾大桥与白拱顶 | 建筑受光面给假设，卫星图查桥端场馆和海滩，街景看不清时用百度图片核对厦门同安海岸的对岸天际线。 |
 | [BV1ww411Q7Fo](https://www.bilibili.com/video/BV1ww411Q7Fo) | 斯里兰卡河口酒店 | 发布月仅供估日落偏角。卫星图叠急弯、沙嘴和对岸酒店，街景与地图相册查双菱高墙、拼砖和门扇。 |
+| [BV13U411F7v9](https://www.bilibili.com/video/BV13U411F7v9) | 公路、风机与一列高压塔 | 数子导线估电压等级，画出线路折角与 OSM 电力图比，卫星图核风机和塔列，公交前视视频核双峰，指向山东邹城一带。未见题主确认。 |
 
 ## 影视（3）
 

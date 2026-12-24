@@ -44,6 +44,8 @@ python3 scripts/runway.py heading 2 --true --declination 3 --error 5
 - `heading` 默认输入磁航向。`--error` 为单侧误差度数，另外计入编号舍入的 ±5°，边界并列保留。样例 165° ±20° 包含 14–19，对向为 32、33、34、35、36、01。`--true` 需要磁偏角，2° 真航向减 3° 得 359° 磁航向，最接近 36。
 - **低太阳和侧向飞机**（BV1YxsUe2EJr）可用 [sun.py / SunCalc](environment.md#日照暮光与反推--sunpy) 在不同日期分别试朝东的晨景、朝西的暮景。飞机若在最后进近且近似横穿视线，可把镜头方向左右约 90° 当作跑道轴的初猜。画出弯路、路口相对轴线的两套象限。透视、相机偏转、侧风和转弯都会影响读数，不能把机身在画面中的倾斜角当作罗盘读数。用实景核黄网格、灯杆、厂房和弯道。
 
+- **火车窗外几乎不动的飞机**（BV1vy4y1t7cR）片中由此假设进近方向与铁路大致平行，在布鲁塞尔机场东侧找到牧场、房屋与铁路的组合。用 `runways` 和铁路两层一起看，铁路走向与跑道轴相差大的机场往后排。飞机尚未对准跑道、镜头跟拍或距离太远时不成立。片中的航班号和车次没有完整验证。
+
 ## 批量筛候选机场
 
 [OurAirports 数据](https://ourairports.com/data/)提供全球 `runways.csv` 与 `airports.csv`。已有本地表时可直接计算，不会自动联网下载。也可在 Excel 或 LibreOffice 按 `airport_ident` 与机场表 `ident` 关联，筛 `iso_country`、机场类别和区域。参见[字段表](https://ourairports.com/help/data-dictionary.html)。

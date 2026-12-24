@@ -4,9 +4,9 @@
 
 | 可选依赖 | 用在哪里 |
 |---|---|
-| NumPy | 必需：[landmarks.py](landmarks.md)、[layout.py](layout.md)、[pose.py](camera.md#远近景联合解算--posepy)、[多层山脊](ridges.md#远近几层山脊一起比)和并行。其他山形比对和 `towers.py` 有它更快 |
+| NumPy | 必需：[landmarks.py](landmarks.md)、[layout.py](layout.md)、[pose.py](camera.md#远近景联合解算--posepy)、[多层山脊](ridges.md#远近几层山脊一起比)、[stars.py](stars.md) 自动认星和并行。其他山形比对和 `towers.py` 有它更快 |
 | Rasterio，连同 NumPy | Copernicus 高程、GeoTIFF、分类水体、Sentinel-2 切片和植被指数 |
-| Pillow | PNG 拼图、识图缩略图拼页、小区候选拼图 |
+| Pillow | PNG 拼图、识图缩略图拼页、小区候选拼图。连同 NumPy 可从照片里找星点 |
 | PyArrow，连同 NumPy | `layout.py fetch` 取建筑轮廓 |
 | osmium 4 以上 | 读 `.osm.pbf` 离线包 |
 | FFmpeg | `prepare.py` 和 [reverse.py](search.md#批量识图--reversepy) |

@@ -10,6 +10,7 @@
 
 - **找出大致地点**　按文字、建筑、植被、地形、道路、天空等线索列候选，也可以批量识图，或按几栋楼的摆法找小区。
 - **算出精确位置**　用远山轮廓、输电塔、风机、道路和地标反推拍摄点与朝向。
+- **看星星定大致地区**　认出几颗星，量一条竖线或地平线，再有准确时间，就能估出经纬度。没有准确时间只能估纬度。全程在本机计算。
 - **推断时间**　用太阳方位、影长、当天的天气、卫星影像和工程进度缩小日期。
 
 技能提供工具、入口和常见误判，不规定固定步骤。完整清单见 [SKILL.md](SKILL.md)。
@@ -47,10 +48,10 @@ git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.agents/skills/geo
 | 可选项 | 用途 |
 |---|---|
 | FFmpeg | 裁图、提亮、视频取帧、批量识图 |
-| NumPy | 大范围山形扫描、联合解算、地物排列反查、按楼群布局找小区 |
+| NumPy | 大范围山形扫描、联合解算、地物排列反查、按楼群布局找小区、自动认星 |
 | PyArrow | 下载候选城市的建筑轮廓 |
 | Rasterio | Copernicus 高程、GeoTIFF、Sentinel-2 |
-| Pillow | 拼图和缩略图拼页 |
+| Pillow | 拼图和缩略图拼页、从照片里找星点 |
 | osmium | 读取离线 OpenStreetMap 数据 |
 | ExifTool | 读取更完整的照片元数据 |
 | Lightpanda | 读取靠脚本加载的网页 |
@@ -70,6 +71,6 @@ git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.agents/skills/geo
 
 ## 许可
 
-代码和文档采用 [MIT](LICENSE)。脚本联网取得的数据各有许可，其中 `scripts/layout.py` 使用的建筑轮廓来自 GlobalBuildingAtlas（CC BY-NC 4.0），不得商用。
+代码和文档采用 [MIT](LICENSE)。脚本联网取得的数据各有许可，其中 `scripts/layout.py` 使用的建筑轮廓来自 GlobalBuildingAtlas（CC BY-NC 4.0），不得商用。随附的亮星表选自 Wikidata（CC0），少数星等取自 Yale 亮星星表。
 
 贡献者见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。

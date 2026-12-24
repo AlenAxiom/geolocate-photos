@@ -1,8 +1,8 @@
 ---
 name: geolocate-photos
-description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁和机窗航拍。
+description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁、机窗航拍和星空。
 metadata:
-  version: "2.3.0"
+  version: "2.4.0"
 ---
 
 # 照片地理定位
@@ -36,6 +36,7 @@ metadata:
 | 有清楚的山脊 | [scan.py](references/ridges.md)，沿区域、路网、水岸批量比山形，可同时比远近好几层 |
 | 数得出几台风机、几根烟囱、几座水塔，或一排输电塔 | [landmarks.py 与 towers.py](references/landmarks.md)，用排列反查机位、朝向和焦距 |
 | 知道日期、钟点，看得见天色、影子、云雪 | [weather.py、sun.py 与历史云图](references/environment.md)，批量查各地当天的天气，另有潮位、植被和统计资料 |
+| 能看清星点 | [stars.py](references/stars.md)，离线认星。有竖线或地平线可估位置、核对候选。缺准确时间时只能估纬度 |
 | 机翼、舷窗、低空飞机、跑道 | [航空工具](references/aviation.md)，机队、航迹回放，`runway.py` 筛机场 |
 | 想找相似题 | [案例索引](references/cases.md)，[片中工具的核对记录](references/sources.md) |
 

@@ -37,7 +37,8 @@ git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.agents/skills/geo
 | 可选项 | 用途 |
 |---|---|
 | FFmpeg | 裁图、提亮、视频取帧、批量识图 |
-| NumPy | 大范围山形扫描、联合解算、地物排列反查 |
+| NumPy | 大范围山形扫描、联合解算、地物排列反查、按楼群布局找小区 |
+| PyArrow | 下载候选城市的建筑轮廓 |
 | Rasterio | Copernicus 高程、GeoTIFF、Sentinel-2 |
 | Pillow | 拼图和缩略图拼页 |
 | osmium | 读取离线 OpenStreetMap 数据 |
@@ -50,7 +51,7 @@ git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.agents/skills/geo
 
 - **上传前先问你。** 可以选不上传、只传识图网站，或也允许公共图床。没有答复就按不上传处理。
 - **自带脚本里只有 `scripts/reverse.py` 会上传图片**，要加 `--upload` 才执行，并会先去掉元数据。识图网站会保存收到的图，拿到图片地址的人可能不用登录就能打开。
-- **查地图、高程和卫星影像时**，会向相应网站请求候选区域的数据，不附带照片。
+- **查地图、高程、天气、建筑轮廓和卫星影像时**，会向相应网站请求候选区域的数据，不附带照片。
 - 请勿用来跟踪、骚扰个人，或公开敏感地点。
 
 ## 准确度

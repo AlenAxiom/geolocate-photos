@@ -32,7 +32,7 @@ def optional(name):
 
 def check():
     report = {"python": sys.version.split()[0], "executable": sys.executable}
-    for name in ("numpy", "rasterio", "PIL", "osmium"):
+    for name in ("numpy", "rasterio", "PIL", "osmium", "pyarrow"):
         try:
             module = optional(name)
             report[name] = getattr(module, "__version__", None) or version(name)

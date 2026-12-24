@@ -24,6 +24,24 @@ python3 scripts/sun.py latitudes -105 2026-03-21T12:00:00-07:00 --ratio 1.2 --sh
 
 用影子前先看是否同一平面、物体竖直、端点完整。高度角为 `atan2(物高, 影长)`，直接拿竖杆像素除以倒向画面深处的影子像素会混入透视，这时换用影向、晨昏范围或建筑明暗面。[SunCalc](https://www.suncalc.org/) 可在地图上拖动时刻，比太阳方向与街道、山、岸的夹角。国内时刻表可比[紫金山天文台的定义](https://www.pmo.cas.cn/xwdt2019/kpdt2019/202203/t20220314_6389637.html)与[查询示例](https://richuriluo.256cha.com/beijing__richuriluo/)。
 
+## 批量查天气 · weather.py
+
+知道拍摄日期，就能一次比较几百个地点当天的雨雪、气温、云量和日照，留下和画面相符的。
+
+```sh
+printf '%s\n' 'name,lat,lon' '大同,40.08,113.30' '张家口,40.81,114.88' '承德,40.95,117.96' > towns.csv
+python3 scripts/weather.py --date 2025-12-12 --hours 8 18 --places towns.csv \
+  --where 'snow_cm>=0.2' --where 'temp_max<=2' --sort snow_cm --save kept.csv
+python3 scripts/weather.py --date 2025-12-15 --bbox 38 110 42 118 --grid 80 --where 'sun_min>=120'
+```
+
+- **地点**　`--places` 给 CSV，或用 `--grid` 按公里数在 `--bbox` 内布点，或用 [GeoNames](https://download.geonames.org/export/dump/) 的 `cities5000.txt` 列出全国城镇，加 `--geonames cities5000.txt --country CN --bbox 南 西 北 东`。
+- **条件**　`--where` 可重复，指标见 `--help`。正在下雪看 `snow_cm`，地上有雪看 `depth_cm`，有影子看 `sun_min`。不知道钟点就用整个白天。
+- **时刻**　`--hours` 是当地时间，`--utc-offset` 默认 `+08:00`。
+- **接着用**　`--save` 的 CSV 可直接给 [layout.py fetch](layout.md#二取建筑数据--fetch)。
+
+数据来自 [Open-Meteo 历史接口](https://open-meteo.com/en/docs/historical-weather-api)（CC BY 4.0，免费接口限非商业用途，按地点计次），通常晚几天才有，取过的存在本机。它是网格估算，不是测站实况，山上山下会不同，阵雨和小雪常对不准。条件放宽，用来排先后，不用来否定一个地方。
+
 ## 云雪、天气与风
 
 - **按时次看云**　[Himawari](https://himawari8.nict.go.jp/) 亚太区约每 10 分钟一幅，核时区、昼夜和[可用范围](https://himawari8.nict.go.jp/himawari8-help.htm)。

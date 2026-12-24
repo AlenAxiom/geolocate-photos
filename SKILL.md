@@ -2,7 +2,7 @@
 name: geolocate-photos
 description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁和机窗航拍。
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # 照片地理定位
@@ -32,9 +32,10 @@ metadata:
 | 有独特的岩石、建筑、雕塑 | [识图与实拍](references/search.md)，`reverse.py` 批量识图，另有各家识图入口、相册、短视频和房产网站 |
 | 字太小、疑似镜像、原图可能含 GPS | [prepare.py 与 exif.py](references/setup.md#局部与镜像--preparepy)，裁剪、翻转、提亮、读元数据 |
 | 几种地物凑在一起，如高铁桥跨高速、岸边有风机 | [overpass.py 与 osm_extract.py](references/overpass.md)，在线查询 10 个模板，或读离线地图包 |
+| 普通小区，看得见好几栋楼 | [layout.py](references/layout.md)，把楼换算成俯视位置，在建筑数据里找摆法相同的院落 |
 | 有清楚的山脊 | [scan.py](references/ridges.md)，沿区域、路网、水岸批量比山形，可同时比远近好几层 |
 | 数得出几台风机、几根烟囱、几座水塔，或一排输电塔 | [landmarks.py 与 towers.py](references/landmarks.md)，用排列反查机位、朝向和焦距 |
-| 知道日期、钟点，看得见天色、影子、云雪 | [sun.py 与历史云图](references/environment.md)，另有潮位、植被和统计资料 |
+| 知道日期、钟点，看得见天色、影子、云雪 | [weather.py、sun.py 与历史云图](references/environment.md)，批量查各地当天的天气，另有潮位、植被和统计资料 |
 | 机翼、舷窗、低空飞机、跑道 | [航空工具](references/aviation.md)，机队、航迹回放，`runway.py` 筛机场 |
 | 想找相似题 | [地图侦探的 57 个案例](references/cases.md)，[片中工具的核对记录](references/sources.md) |
 

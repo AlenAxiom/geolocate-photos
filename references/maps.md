@@ -59,6 +59,17 @@ python3 scripts/imagery.py clip --bbox 35.50 138.72 35.53 138.76 \
 - **`search`**　从 [Earth Search](https://earth-search.aws.element84.com/v1) 的 [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) 目录列出场景、时刻和整景云量，标准库可用。整景云量低，小范围内仍可能全是云。`has_next` 为真时还有下一页，`--limit` 最多 100，或分日期查。
 - **`clip`**　按窗口裁一小块 GeoTIFF，需要 NumPy 与 Rasterio，每次最多 1600 万像元，可在 [QGIS](https://qgis.org/) 与候选叠加。`--asset` 可选 `visual` 真彩色、`red`、`green`、`blue`、`nir` 近红外（暗处可能是水或阴影）和 `scl` 分类，见[波段与类别说明](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/S2L2A.html)。`valid_fraction` 是有效像元占比，云也算有效。
 
+### 某块地哪年变了样
+
+卫星底图是绿地，照片里却是铺装或工地，先查它是不是改造过。
+
+```sh
+python3 scripts/imagery.py series --spot lake 35.515 138.750 35.518 138.755 --spot town 35.500 138.765 35.503 138.770 \
+  --dates 2023-06-01 2024-08-31 --months 6 7 8 --limit 6
+```
+
+逐期给出每块地的平均植被指数 NDVI，绿地约 0.3 以上，铺装和裸地接近 0，水面常为负。`--spot` 是名称加南西北东，至少几十米见方。另放一块旁边没变的地作对照，同季节之间比。有云雪的日期为空。每期约需几秒，只看得出成片变化，看不出具体物件和施工日期。
+
 ### 水位与岸线
 
 ```sh

@@ -609,7 +609,7 @@ def warnings(problem, result, moved):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__+" 需 NumPy。观测写在 JSON 文件里，格式见 references/pose.md。照片留在本机。")
+    p = argparse.ArgumentParser(description=__doc__+" 需 NumPy。观测写在 JSON 文件里，格式见 references/camera.md。照片留在本机。")
     p.add_argument("observations", type=Path, help="观测文件，坐标为 WGS84，像素从左上角起算")
     p.add_argument("--map-error-m", type=float, default=2, help="地图量点的水平误差，米，默认 2")
     p.add_argument("--dem-error-m", type=float, default=5, help="高程误差，米，默认 5。1 米地形可设 0.5")

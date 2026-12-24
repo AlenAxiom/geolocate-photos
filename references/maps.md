@@ -1,75 +1,78 @@
-# 地图与图像来源
+# 地图与影像
 
-按想看到的视角找入口。这里给出可复用的工具，包含实用替代。未露出品牌的画面不会据此认定为某款产品。[原站核对记录](sources.md)区分原片证据、相似入口和未确认项。平台可能要求登录、地区或 App 版本支持。无法打开某个视图时，说明实际看到的部分。
+看俯视、斜视、街景和旧影像，在图上量坐标，查某一天的卫星图。平台可能要求登录、地区或 App 版本，打不开某个视图时，说明实际看到了哪些。找实拍和识图见[识图与实拍](search.md)。
 
-## 俯视、斜视、历史与街景
+## 在线地图与街景
 
-需要落图量距时，[maptiles.py](imagery.md) 可用整块 XYZ 影像做像素与坐标互查，也能近似对照 WGS84 与 GCJ-02。历史底图可查 [Esri World Imagery Wayback](https://livingatlas.arcgis.com/wayback/)，用有本地变化的版本做对照，点击地图看可用的影像详情。底图发布日期与地块采集日期可能相隔多年。
-
-| 入口及范围 | 输入、操作与输出 | 容易混淆的地方 |
+| 入口 | 怎么用 | 容易混淆的地方 |
 |---|---|---|
-| [Google Earth 网页](https://earth.google.com/web/) / [桌面 Pro](https://www.google.com/earth/about/versions/) · 全球 | 搜地点或经纬度，旋转使路网与照片同向。标尺量水面、塔距与桥长，沿山谷倾斜到接近相机高度。Pro 可导入 KML、叠加半透明草图、用路径看高程剖面。 | 右下视角海拔是观察高度，估离地高度还要看当地高程。山势可用，个别楼、树、隧道口可能未建模。建筑模型覆盖有限。 |
-| [Earth 历史影像](https://support.google.com/earth/answer/148094/view-a-map-over-time) · 全球，分年代和地区 | Pro 用时钟或“视图 → 历史图像”，拉时间轴比较建桥、拆楼、道路涂装、林木和水位的前后界限。若 3D 遮挡，切俯视平面影像再看。 | 影像可拼接、跨季节，时间轴日期与具体像元采集日可能不同。不要把历史底图当成同时期的三维重建。 |
-| [Google 地图](https://maps.google.com/) / [街景](https://www.google.com/streetview/) · 海外和港台尤其有用 | 把黄色小人拖到覆盖道路或照片球，点击“查看更多日期”若有。进入双向车道、慢行道或桥下，转身读桥名。地点卡相册可换成住客、游客视角。 | 蓝色覆盖可能来自用户上传，位置或方向会偏。车道更新了，邻近自行车道却可能保留旧影像。中国大陆连续街景另查百度。 |
-| [百度地图](https://map.baidu.com/) / [坐标拾取](https://api.map.baidu.com/lbsapi/getpoint/index.html) · 中国 | 按城市搜残字和多条路名，地点“周边”找邻店、医院、路口。地球/卫星图查屋顶及施工。全景图层点覆盖路段，有“时光机”或年月选项时切换旧图。可对照 POI 相册。 | 检查前后路口、相邻车道的采集年月。全景覆盖和 App 热力图只辅助看资料密度与活动区，不能说明照片就在热点。 |
-| [高德地图](https://ditu.amap.com/) / [地点搜索](https://ditu.amap.com/ssr/doc/search) / [坐标拾取](https://ditu.amap.com/ssr/coordinate-picker) · 中国 | 查候选路段、互通和出入口，按地点卡“周边”核加油站、停车区与商户实拍。导航截图可对齐相同出口、里程和车道提示。 | 核对应急封闭和改名。商户图片、实景和道路全景的覆盖各异，不预设有百度同款历史全景。 |
-| [天地图](https://www.tianditu.gov.cn/) / [奥维互动地图](https://www.ovital.com/) · 中国及部分全球数据 | 地名或坐标定位，按可用图源比水系、注记、地形和影像。奥维可作为桌面图层管理备选。 | 可用图层、许可和获取日期会变，多款软件可能使用同一底图。奥维可作替代工具，未确认原片是否使用。 |
-| [720云](https://www.720yun.com/) · 中国航拍、校园、景区、楼盘 | 站内或网页搜索 `地名 航拍 site:720yun.com`。目标路没有街景时查附近医院、楼盘或景区。展开相邻热点，找能看到桥背、山脊、林下和屋面的视点。 | 全景有拼缝、方向偏移和楼盘效果图。拍摄日、上传日和漫游标题要分开。 |
+| [Google Earth 网页](https://earth.google.com/web/) / [桌面 Pro](https://www.google.com/earth/about/versions/) · 全球 | 旋转到与照片同向，标尺量水面、塔距、桥长，沿山谷倾斜到接近相机高度。Pro 可导入 KML、叠半透明草图、用路径看高程剖面 | 右下视角海拔要减去地面高程才接近离地高度。看山势可用，个别楼、树、隧道口可能没建模 |
+| [Earth 历史影像](https://support.google.com/earth/answer/148094/view-a-map-over-time) · 全球 | Pro 的时钟或“视图 → 历史图像”，比较建桥、拆楼、道路涂装、林木和水位的前后界限。3D 遮挡时切俯视 | 影像会拼接、跨季节，时间轴日期不等于某处的采集日。历史底图不配同期的三维模型 |
+| [Esri World Imagery Wayback](https://livingatlas.arcgis.com/wayback/) · 全球 | 用有本地变化的版本对照，点击地图看影像详情 | 发布日期与采集日期可能相隔多年 |
+| [Google 地图](https://maps.google.com/) / [街景](https://www.google.com/streetview/) · 海外和港台 | 拖小人到道路或照片球，“查看更多日期”换年份，可进双向车道、慢行道或桥下读桥名。地点相册换住客、游客视角 | 蓝色覆盖可能来自用户上传，位置会偏。车道更新了，旁边自行车道可能还是旧影像。大陆连续街景查百度 |
+| [百度地图](https://map.baidu.com/) / [坐标拾取](https://api.map.baidu.com/lbsapi/getpoint/index.html) · 中国 | 按城市搜残字和多条路名，“周边”找邻店、医院、路口。全景有“时光机”或年月时切旧图，可对照 POI 相册 | 核前后路口、相邻车道的采集年月。热力图只反映活动密度 |
+| [高德地图](https://ditu.amap.com/) / [地点搜索](https://ditu.amap.com/ssr/doc/search) / [坐标拾取](https://ditu.amap.com/ssr/coordinate-picker) · 中国 | 查路段、互通、出入口，“周边”核加油站、停车区和商户实拍，导航截图对齐出口、里程和车道提示 | 核对封闭和改名。不预设有百度那样的历史全景 |
+| [天地图](https://www.tianditu.gov.cn/) / [奥维互动地图](https://www.ovital.com/) · 中国及部分全球 | 比水系、注记、地形和影像，奥维可作桌面图层管理 | 多款软件可能用同一底图。奥维可作替代工具，未确认原片是否使用 |
+| [720云](https://www.720yun.com/) · 航拍、校园、景区、楼盘 | 站内或网页搜 `地名 航拍 site:720yun.com`。没有街景时查附近医院、楼盘或景区，从相邻热点看桥背、山脊、林下和屋面 | 有拼缝、方向偏移和效果图。拍摄日、上传日和标题分开看 |
 
-**坐标请连同来源保存。** GPS 与 OSM 通常为 WGS84。大陆高德常用 GCJ-02，百度地图 API 默认 BD-09，混用可能偏数百米。可在[百度地图开放平台](https://lbsyun.baidu.com/)查阅 JavaScript API 的坐标系说明与坐标对照。高德拾取器与 GeoJSON 按经度、纬度，本地 `geo.py`、`sun.py` 按纬度、经度。可按同一桥头、路口等明显地物在目标底图重新拾取。避免重复换算或直接把一张图的针尖移到另一张图。
+## 坐标系
 
-## 识图、文字与图源
-
-识图会把所选文件或链接交给第三方，结果页、上传记录和链接参数也可能含私密信息。上传范围按 [SKILL.md](../SKILL.md#开始前先问用户) 中用户的选择。题目允许且图片获准外传时，可用 [prepare.py](toolbox.md) 裁掉人脸、车牌、住址与票据并清理元数据，检查副本再决定是否分享。没有外传授权时，地名残字、物件描述与公开地标照片同样可用于文字检索。把图片先传到公共临时图床（如 pomf、tmpfiles、catbox）再把链接交给识图引擎，会生成任何人可访问、通常无法撤回的公开地址；只有用户明确选择“也可用公共图床”时才这样做，同意识图网站不等于同意公共图床。下面是网页入口。本技能里只有 [reverse.py](#批量识图--reversepy) 会上传图片，而且要加 `--upload`。
-
-| 入口及地区 | 怎么用 | 输出怎么核 |
-|---|---|---|
-| [Google Lens](https://lens.google.com/) / [Google 图片](https://images.google.com/) · 全球 | 上传获准使用的局部或公开图片链接，拖框选桥塔、弧楼、雕塑或远处双洞。再试保留河谷、两岛和桥的宽框，配合城市或当地语关键词。 | 分清同一文件、同一地物不同角度与形状近似。点来源页读图注和相邻照片，不把结果标题当作拍摄点。 |
-| [百度识图](https://graph.baidu.com/) / [百度图片](https://image.baidu.com/) / [夸克](https://www.quark.cn/) · 中文场景 | 百度图片相机入口或 App 识图。换成只含灯杆徽标、桥身、窗框或楼顶残字的裁图。玻璃幕墙可加一份水平翻转图，侧拍可试透视校正。 | 相册标题往往是楼盘或景区，命中的楼可能在街对面。夸克是补充选项，若干手机界面无法认定原 App。 |
-| [Yandex Images](https://yandex.com/images/) · 全球，俄语等资料可补查 | 用相机入口输入图或图片地址，比较相似图与收录页面。其他引擎只返回通用风景时，可试不同裁框及当地拼写。 | 本工具为补充入口。多站转载同图仍只有一个来源。 |
-| [Bing 图片](https://www.bing.com/images/) · 全球 | 搜索框相机图标可拖入、粘贴图片或选择文件，也可试公开图片地址，见[视觉搜索说明](https://support.microsoft.com/en-gb/bing/using-bing-visual-search)。 | 可框选局部。先看来源页和其他角度，商品卡或相似缩略图可能只认出了物件。 |
-| [360 识图](https://st.so.com/) / [360 图片](https://image.so.com/) / [搜狗图片](https://pic.sogou.com/) · 中文场景 | 360 图片点“360识图”，按页面所示上传或输入图片网址。搜狗图片若有相机按钮可选本地副本，缺此入口时可改搜地名、景物与“实拍”。 | 入口会随地区、设备、登录状态变化，可能跳转到其他服务或要求验证。上传失败、验证码或结果未加载均不能记为“没有相似图”。 |
-| [百度](https://www.baidu.com/) / [Google](https://www.google.com/) / [百度百科](https://baike.baidu.com/) / [维基百科](https://www.wikipedia.org/) · 中外文字 | 搜 `城市 残字1 残字2`、`旧地名 1990年代 高楼`、`县名 安置房 竣工` 或桥型、地标、牌照代码。少见完整词加引号，`site:` 限域名。 | 空格只是分词。搜索摘要、百度 AI+、智能精选、百科和[百度知道](https://zhidao.baidu.com/)可提供异名，回到原发布机构查年份与配图。 |
-| [Google 翻译](https://translate.google.com/) / [百度翻译](https://fanyi.baidu.com/) · 跨语种 | OCR 路牌后保留原文、重音和音译，搜索地名加当地词，如 `playa puerto deportivo atardecer` 组合沙滩、游艇港和日落。 | 不确定字并列搜索。翻译可能把专名变成普通词，原视频未总是露出翻译品牌。 |
-| [Photoshop](https://www.adobe.com/products/photoshop.html) / [本地图片脚本](toolbox.md) · 离线处理 | 暗部提亮看桥索，轻微调对比度看楼层，裁剪和镜像另存。PS 还可把倾斜立面拉回近似正视，或以透明图层旋转草图。 | 阴影拉起会放大噪声，透视操作改变几何。保留未经处理的同框证据，避免生成式补字或补景。 |
-
-### 批量识图 · reverse.py
-
-把几块裁图一次交给 360 识图和 Yandex，收回相似图和推荐词。需要 FFmpeg，`--sheet` 另需 Pillow。
+坐标连同来源一起保存。GPS 与 OSM 是 WGS84，大陆高德常用 GCJ-02，百度 API 默认 BD-09，混用会偏数百米，见[百度地图开放平台](https://lbsyun.baidu.com/)的坐标系说明和[高德坐标说明](https://lbs.amap.com/api/javascript-api-v2/guide/abc/basetype)。高德拾取器和 GeoJSON 经度在前，本技能的脚本纬度在前。拿不准就按同一桥头或路口在目标底图上重新拾取，不要重复换算。
 
 ```sh
-python3 scripts/reverse.py photo.jpg --out search1 --crop rock 900 300 240 320 --crop tower 200 150 180 400 --whole
-python3 scripts/reverse.py photo.jpg --out search1 --crop rock 900 300 240 320 --crop tower 200 150 180 400 --whole --sheet --upload
+python3 scripts/maptiles.py convert 31.23 121.47 --from wgs84
+python3 scripts/maptiles.py convert 31.22806748 121.47453490 --from gcj02
 ```
 
-第一条不联网，只在 `search1` 里生成裁图，先看有没有人脸、车牌。用户允许上传后，再跑带 `--upload` 的第二条。裁图会去掉元数据，太小的自动放大。不想手选时用 `--grid 3x2` 均匀切块。给了裁图就不会传整张图，除非加 `--whole`。
+两例是同一处。输出两种坐标和相差的 `offset_m`。这是经验近似，只适合中国大陆图层的目视对照，不处理 BD-09 和高楼侧倾。
 
-- **`places`**　按省市列出结果里出现过的地名，只出现一次的也在。`石牛山 rock#20 推荐词` 表示它在 rock 这块裁图的第 20 条，也出现在推荐词里。省市取自同一条标题，只作提示。先按已有线索挑省市，再看那一组里的名字。
-- **`keywords`**　网站给每块裁图的推荐词，常直接带地名。
-- **`sheet`**　缩略图拼页，左上角数字是名次，对应 `results.json` 里的来源网页。适合快速找同一块石头、同一栋楼。
-- **`places.csv`**　全部地名及例句、网址。外文标题不拆地名，直接看 `results.json`。
+## 拼图与量点 · maptiles.py
 
-一块裁图约十几秒，四块约一分钟。Yandex 翻到第二页就要验证码，所以每块只取首页 40 条。遇到验证码或拒绝就停用那一家，`error` 里会写明，不能当作“没有相似图”。
+```sh
+python3 scripts/maptiles.py mosaic --source gsi --bbox 35.50 138.74 35.52 138.76 \
+  --zoom 14 -o lake.svg
+python3 scripts/maptiles.py pixel lake.svg.json --point 35.51 138.75
+python3 scripts/maptiles.py pixel lake.svg.json --xy 170.66667 318.16422 --xy 256 256
+```
 
-**它对有独特形状的东西有效，对普通风景作用不大。** 用三张已知答案的照片试过：有石柱的那张直接给出山名，盘山公路和索道俯瞰两张都没搜出正确地点。没命中就换其他入口，不要在相似山景里硬选。Google 要求验证码，百度和必应的直接上传被拒，这三家需要在浏览器里手动用。
+- **拼图**　`--bbox 南 西 北 东` 为 WGS84，输出覆盖它的**完整瓦片**，上例 512×512。`lake.svg.json` 记下图框和坐标系，`pixel` 靠它在像素与坐标之间互查。截图缩放或裁边后要换回原尺寸。`.svg` 只需标准库，`.png` 需要 Pillow。
+- **图源**　`gsi` 是[日本国土地理院写真](https://maps.gsi.go.jp/help/use.html)，14–18 级，见[利用说明](https://maps.gsi.go.jp/development/ichiran.html)。其他获准使用的 256×256 XYZ 图层用 `--template 'https://example.org/{z}/{x}/{y}.jpg'`，行在前的写成 `{z}/{y}/{x}`。图层本身是 GCJ-02 时加 `--layer-crs gcj02`，传入的坐标仍用 WGS84。地址含凭据时不要写进共享记录。
+- **缓存**　`--cache DIR` 换目录，`--offline` 只读已有瓦片，每次默认最多 36 张，`--max-tiles` 可调。缓存可能是旧影像。
 
-### 普通风景怎么搜得更深
+### 某天的云带和积雪
 
-山、海、树林这类照片，整图搜索常常只得到一堆气质相近的风景。同一处的照片可能就在结果里，只是排得靠后。
+```sh
+python3 scripts/maptiles.py mosaic --source modis --date 2024-05-11 \
+  --bbox 34.8 138.2 35.8 139.3 --zoom 8 -o cloud.svg
+```
 
-- **按局部分别搜**　把石柱、左边的山峰、一段山脊、一栋楼各裁成一张，再加一张整图。各裁图的结果差别很大，换一家识图再搜一遍也一样。
-- **往后翻**　首页通常只有二十来条。继续加载，或翻“相似图片”“更多推荐”，每张裁图尽量翻到底，360 识图大约到一百条为止。实测一张岩峰照片，写着正确地名的那张，在石柱裁图的结果里排第 22，在峰顶裁图里排第 46，整图翻到第 80 条也没有。
-- **先收地名，再看图**　把结果标题、图片关键词和来源页里的地名抄成一张表，只出现一次的也留着。它们可以直接补进候选名单。上面那张照片，石柱裁图的首页就在关键词里给出了正确地名，当时没人留意，四十分钟后才靠翻页找到。
-- **没写地名的同款也有用**　找到同一块石头、同一栋楼的无名照片时，拿那张再去搜，角度和季节不同，可能搜出有名字的一张。
-- **结果太多看不过来**　把缩略图拼成一页快速扫，或装了图像特征模型时按相似度排序，再人工看靠前的几十张。排序只用来省时间，认定仍要看裂缝、层理、窗格这类细节。
-- **核对时找不变的细节**　岩石的裂缝和缺口、山峰之间的左右顺序不随季节改变，树色、云和光线会变。
+[NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs) 的 Terra MODIS 真彩色逐日图，按 UTC 日期，0–9 级，适合看大范围。按具体时次看云团用 [Himawari 等入口](environment.md#云雪天气与风)。
 
-## 找到地图上缺失的实拍
+## 多期影像 · imagery.py
 
-- **核验窗边机位和楼层**　酒店或民宿相册可搜“窗外景观”“眺望远景”，大众点评等平台可查网友实拍。已知楼层、同朝向的窗景能用近处路缘相对远处屋顶的高低和遮挡关系，复核 [camera.py](toolbox.md#camerapy) 估出的高差与机位。注意区分客房、大堂和屋顶平台，酒店所在楼层只能提供候选范围。
-- **短视频与同城**　[抖音](https://www.douyin.com/) 搜“地名 + 视角或设施”，例如“东海大桥 桥下”“某高速 行车记录 第几出口”。片中用“最新发布”配“发布时间 → 半年内”看近期消波块。若当前界面缺该档，可改按年月、地名标签与地点页找。切同城、附近或可选城市看本地街拍，也可从公开 POI 进入。旧照搜“老街、怀旧、拆迁前、从前、航拍”加年份。发布时间不保证拍摄日，聚合推荐也非完整样本。
-- **图文与长视频**　[小红书](https://www.xiaohongshu.com/explore)、[美篇](https://www.meipian.cn/)、[哔哩哔哩](https://search.bilibili.com/)、[西瓜视频](https://www.ixigua.com/)、[快手](https://www.kuaishou.com/) 可查旅行相册、徒步全程、火车车窗、道路实录、工程航拍。按拍摄方向找连续片段，换前后帧看铭牌或隔车道的护栏。经授权的同组照片可补参照。公开评论和发布属地只作线索，引用时省略个人资料。
-- **本地公告与影视**　[搜狗微信](https://weixin.sogou.com/) 或微信内搜服务号和 `公园名 年份 花会`，按届次比临时布景。[豆瓣电影](https://movie.douban.com/) 用残缺片名与片长找剧，再在获准访问的正片看同一镜头、片尾鸣谢与场记。查[网易](https://www.163.com/)、[搜狐](https://www.sohu.com/)、[百家号](https://baijiahao.baidu.com/)等转载时追原报道。拍摄地和剧情地可不同。
-- **楼盘与建筑**　大陆可试[楼盘网](https://www.loupan.com/)、[链家](https://www.lianjia.com/)、[贝壳](https://www.ke.com/)、[安居客](https://www.anjuke.com/)和 [58 同城](https://www.58.com/)。搜候选区或街对面楼盘，查看周边配套、外景、在建进度和相邻相册。香港可用[中原地产网上搵楼](https://hk.centanet.com/findproperty/zh-hk)按分区、屋苑核楼龄和立面。海外可查 [ArchDaily](https://www.archdaily.com/) 的项目图片、建筑师和城市。避开样板间、渲染图和借景宣传，另用街景还原楼、路、山的相对方向。
-- **酒店与景点**　[携程酒店](https://hotels.ctrip.com/)、[携程攻略](https://you.ctrip.com/)、[去哪儿](https://hotel.qunar.com/)、[美团](https://www.meituan.com/)、[大众点评](https://www.dianping.com/)和 [Tripadvisor](https://www.tripadvisor.com/) 分别搜地标两侧酒店以及能远望目标的高楼。地点相册查“眺望远景”，评论按“有图/视频”、住客实拍和年月看路灯、窗向、栏杆和对岸天际线。宣传照可能拍在楼外，评论里也可能夹带别处风景。wee旅原页未定位，可查[携程同类项目页](https://you.ctrip.com/sight/wanning846/118677625.html)。
-- **海外行业线索**　[PADI 潜店目录](https://www.padi.com/dive-shops/)按国家或城市查潜水中心与地图。招牌可能显示认证组织而非店名，可从数家同行所在街道核转弯、屋檐和路缘石。交通与地方资料见[专题入口](environment.md)。
+```sh
+python3 scripts/imagery.py search --bbox 35.50 138.72 35.53 138.76 --dates 2024-05-01 2024-05-31
+python3 scripts/imagery.py clip --bbox 35.50 138.72 35.53 138.76 \
+  --item S2A_54STE_20240511_0_L2A --asset visual -o color.tif
+```
+
+- **`search`**　从 [Earth Search](https://earth-search.aws.element84.com/v1) 的 [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) 目录列出场景、时刻和整景云量，标准库可用。整景云量低，小范围内仍可能全是云。`has_next` 为真时还有下一页，`--limit` 最多 100，或分日期查。
+- **`clip`**　按窗口裁一小块 GeoTIFF，需要 NumPy 与 Rasterio，每次最多 1600 万像元，可在 [QGIS](https://qgis.org/) 与候选叠加。`--asset` 可选 `visual` 真彩色、`red`、`green`、`blue`、`nir` 近红外（暗处可能是水或阴影）和 `scl` 分类，见[波段与类别说明](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/S2L2A.html)。`valid_fraction` 是有效像元占比，云也算有效。
+
+### 水位与岸线
+
+```sh
+python3 scripts/imagery.py clip --bbox 35.50 138.72 35.53 138.76 \
+  --item S2A_54STE_20240511_0_L2A --asset scl -o classes.tif
+python3 scripts/sites.py --mask classes.tif --water 6 --land 4 5 --spacing-m 250 --summary
+python3 scripts/imagery.py jrc 35.52 138.74 --month 2024-05 --cache raster-cache
+python3 scripts/sites.py --mask raster-cache/jrc/2024_05/monthlyhistory_130E_40N_v1_5_2024_05.tif \
+  --bbox 35.48 138.70 35.54 138.81 --spacing-m 200 --near-water-m 300 --summary
+```
+
+分类图能直接变成水边的候选机位，同样的参数可交给 [scan.py](ridges.md#扫一大片--scanpy) 比山形。
+
+- **`scl`**　约 20 米一格，6 为水、4 为植被、5 为裸地，云、雪和未分类在三类之外。
+- **[JRC 全球地表水](https://global-surface-water.appspot.com/download)**　按 10° 整幅缓存月度图，单幅可能很大，本入口对应 v1.5 的 2022–2024 年。0 是缺观测，1 是非水，2 是水。海域和极区可能没有文件。`--path-only` 只打印路径，`--offline` 只查缓存。
+
+月内水位、季节和云量都会影响结果，空白图块不能排除一个区域。导出图件时标明日期和来源，JRC 图层注明 EC JRC/Google，并引用 [Pekel 等的研究](https://doi.org/10.1038/nature20584)，其他图源按各自许可署名。

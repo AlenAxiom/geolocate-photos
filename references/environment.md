@@ -1,41 +1,58 @@
-# 自然环境与专题数据
+# 太阳、天气与自然环境
 
-当某种景物到处都有时，找能与它同时成立的其他约束。年代、数据覆盖和地图尺度也可能解释表面矛盾。地物的具体判断见[线索库](clues.md)，不确定的工具见[来源记录](sources.md)。
+某种景物到处都有时，找能与它同时成立的其他条件。具体地物怎么判断见[线索库](clues.md)。
 
-## 山脊、起伏与水岸
+## 日照、暮光与反推 · sun.py
 
-只有一段可见的远山轮廓时，[horizon.py](toolbox.md#horizonpy) 能用手选的峰、谷像素或高对比剪影，在多个视点间比较仰角剖面。点列可跳过被建筑遮挡的区段，`--min-km` 可单独检验远景假设。
+按 [NOAA 公式](https://gml.noaa.gov/grad/solcalc/calcdetails.html)计算太阳中心的几何高度和真方位。时刻写明 UTC 偏移或 `Z`，夏令时按拍摄日核对，按日计算时假设全天偏移不变。负时区用等号，如 `--utc-offset=-07:00`。
 
-范围大时，[scan.py](scan.md) 可直接按地形网格或水边候选比轮廓。水位随时间变化时，[imagery.py](imagery.md) 能按日期检索真彩色、近红外与分类图。月度水体图记录当月观测，不代表每一天的岸线。
+```sh
+python3 scripts/sun.py at 31.23 121.47 2026-06-21T11:55+08:00
+python3 scripts/sun.py events 31.23 121.47 2026-06-21 --utc-offset +08:00
+python3 scripts/sun.py times 40 -105 2026-03-21 --utc-offset=-07:00 --ratio 1.2
+python3 scripts/sun.py latitudes -105 2026-03-21T12:00:00-07:00 --ratio 1.2 --shadow-azimuth 0
+```
 
-| 入口与地区 | 可以怎样查 | 能验证到什么程度 |
+| 想知道 | 子命令 | 读数与局限 |
 |---|---|---|
-| [Google Earth Pro](https://www.google.com/earth/about/versions/) · 全球 | 沿候选道路放几组视点，分别下调高度，倾斜到与相片相近。用路径高程、标尺和历史影像比山口高度、两脊间距、河宽与岸线凹角。 | 看多个峰、鞍部、远峰从哪侧露出，以及前坡遮挡。高程网格可能削平小凸起，树冠、采石、库水位也会变。 |
-| [PeakFinder](https://www.peakfinder.com/) / [PeakVisor](https://peakvisor.com/) · 全球 | 前者输入机位坐标或山名改观察点，对窗口中的地平线、峰名和方位。后者可用三维模型或 App 叠山，部分导入、离线功能需订阅。 | 候选视点不同于被观察的峰。拉长焦会裁窄视野，不能靠放大单峰就给出相机距离。山脉近乎垂直视线时，可用[两组远近地标](toolbox.md)与路线约束。 |
-| [天地图](https://www.tianditu.gov.cn/) / [全国地理信息资源目录 1∶100 万](https://www.webmap.cn/commres.do?method=result100W) · 中国 | 选省、地名或图幅，对水系、交通、地貌和聚落。搜“省名 水系图”“县名 灌区 航拍”“南水北调 中线 穿山”等补工程名称。 | 省域图用于理解山系、水系和地形阶梯，小渠和新建水库可能缺失。用 [OSM 水系](overpass.md)与多期卫星图补。 |
-| [国家海洋环境预报中心](https://www.nmefc.cn/) / [NOAA 潮位站](https://tidesandcurrents.noaa.gov/) · 中国海域、美国及部分站点 | 选邻近潮站与日期，核潮时、时区、预报或实测，结合照片的露滩、堤脚高度和海湾开口。 | 站点距目标海滩可能很远，港池和风暴增水会改变潮位。旧影像中消波块或坡面也可能刚施工。 |
+| 某时某地的太阳 | `at` | 高度、方位，以及水平地面上竖杆的影长比和影向 |
+| 日出、日落、天黑 | `events` | 以 −0.833° 和 −6° 为界，示例日落约 19:01，民用暮光结束约 19:29。高纬可能为空。山脊、折射、海拔、云和曝光都会改变实际所见 |
+| 拍摄时刻 | `times` | 给 `--ratio`（影长 / 物高）或 `--altitude`，可加 `--shadow-azimuth`（杆底指向影尖）或 `--azimuth`（太阳方向），也可只给方向 |
+| 纬度 | `latitudes` | 固定经度和时刻，`--south 20 --north 50 --step-deg 0.05` 缩小范围。示例得到约 49.7–51.6° |
 
-## 太阳、云雪与风
+容差 `--tol-alt` 默认 1°，`--tol-az` 默认 5°。`first`、`last` 是通过容差的两端，`best_sample` 是最贴近的样点。影长比 1.2 对应约 39.8°，同一天有早晚两解。采样过疏或容差过小会漏解。
 
-- **历史云带的时次**　[Himawari 实时与历史影像](https://himawari8.nict.go.jp/)点时间调日历，亚太区可见光图约每 10 分钟一幅，核对显示时区、昼夜和[可用范围](https://himawari8.nict.go.jp/himawari8-help.htm)。[maptiles.py](imagery.md) 的 MODIS 可看一天的区域背景，无法据此判断某一分钟是否见阳光。
-- **太阳与影子**　[SunCalc](https://www.suncalc.org/) 拖地图定位，改日期和时间，核方向线与路、山、岸的角度。时区和地面高差要另看。国内时刻表可比[紫金山天文台的定义](https://www.pmo.cas.cn/xwdt2019/kpdt2019/202203/t20220314_6389637.html)与[日出日落查询示例](https://richuriluo.256cha.com/beijing__richuriluo/)。需要反推时段或纬度看 [sun.py](toolbox.md)，日落后仍可能有余晖。
-- **全球历史云图**　[Zoom Earth HD](https://zoom.earth/maps/satellite-hd/) 选题面日期、时段和卫星图层，比较同日两个时段或邻日。高清影像按天更新，不能把卫星过境图读成指定分钟。[NASA Worldview](https://worldview.earthdata.nasa.gov/) 可按日选 Terra / Aqua MODIS 或 VIIRS 的 Corrected Reflectance (True Color)，切换传感器和日期比云缘与雪带。缺带、未成像和云层遮挡不同。白色既可能是雪也可能是云，可对照积雪产品和相邻日期的地形纹理。
-- **国内气象**　[中央气象台实况](https://www.nmc.cn/publish/observations/day-temperature/min.html)看逐日高低温、降水和卫星云图。更早的资料可从[风云卫星数据服务网](https://satellite.nsmc.org.cn/DataPortal/cn/data/detail.html)按卫星、产品与时次检索，或查[中国气象数据网](https://data.cma.cn/)，部分需要账户。确认时间是北京时间还是 UTC。
-- **逐日历史天气**　[2345 乌鲁木齐示例](https://tianqi.2345.com/wea_history/51463.htm)或[天气网](https://lishi.tianqi.com/)选市县、年月，查气温、阴晴、风力和降雪。以[泸定](https://m.tianqi.com/lishi/luding/index.html)为例，同县河谷与山腰会差很多。晴转雨的日摘要无法排除当日某段有直射阳光。
-- **台风和季风**　[Zoom Earth 风暴档案例](https://zoom.earth/storms/tapah-2025/)按台风名、年份和时次查看中心和风场。[Windy](https://www.windy.com/) 可选模型、时间和高度层看风向作为补充。区分来自哪个方向的风和流向箭头、实测与模型。叶轮会偏航或停机，一张图不能用季风判定月份。
+用影子前先看是否同一平面、物体竖直、端点完整。高度角为 `atan2(物高, 影长)`，直接拿竖杆像素除以倒向画面深处的影子像素会混入透视，这时换用影向、晨昏范围或建筑明暗面。[SunCalc](https://www.suncalc.org/) 可在地图上拖动时刻，比太阳方向与街道、山、岸的夹角。国内时刻表可比[紫金山天文台的定义](https://www.pmo.cas.cn/xwdt2019/kpdt2019/202203/t20220314_6389637.html)与[查询示例](https://richuriluo.256cha.com/beijing__richuriluo/)。
 
-### 可选的交叉检验
+## 云雪、天气与风
 
-有积雪、蓝天和一根长影，可以比较“哪些地方有积雪且当时晴”和“哪些地方太阳低且方位吻合”。若地图只剩一个候选，保留漏测地区的可能。照片有明确时分却没有经度时，可先取东西跨度较大的城市比较太阳高度。相对纬度、水面宽度和远山层次更适合继续区分同一暮光带里的地点。
+- **按时次看云**　[Himawari](https://himawari8.nict.go.jp/) 亚太区约每 10 分钟一幅，核时区、昼夜和[可用范围](https://himawari8.nict.go.jp/himawari8-help.htm)。
+- **按天看云和雪**　[Zoom Earth HD](https://zoom.earth/maps/satellite-hd/) 选日期、时段和图层，比较同日两个时段或邻日。[NASA Worldview](https://worldview.earthdata.nasa.gov/) 选 Terra / Aqua MODIS 或 VIIRS 的 Corrected Reflectance (True Color)，切换传感器和日期比云缘与雪带。本地拼图用 [maptiles.py](maps.md#某天的云带和积雪)。过境图不是拍摄时刻，也不能说明某一分钟是否见阳光。云和雪都是白的，对照积雪产品和邻日的地形纹理。黑带是没有成像。
+- **国内气象**　[中央气象台实况](https://www.nmc.cn/publish/observations/day-temperature/min.html)看逐日气温、降水和云图。更早的查[风云卫星数据](https://satellite.nsmc.org.cn/DataPortal/cn/data/detail.html)或[中国气象数据网](https://data.cma.cn/)，部分需要账户。分清北京时间与 UTC。
+- **逐日历史天气**　[2345](https://tianqi.2345.com/wea_history/51463.htm) 或[天气网](https://lishi.tianqi.com/)按市县、年月查气温、阴晴、风力和降雪。同县河谷与山腰会差很多，如[泸定](https://m.tianqi.com/lishi/luding/index.html)。“晴转雨”不能排除当日某段有直射阳光。
+- **台风和季风**　[Zoom Earth 风暴档案](https://zoom.earth/storms/tapah-2025/)看中心和风场，[Windy](https://www.windy.com/) 选模型、时间和高度层。分清风的来向与箭头流向、实测与模型。叶轮会偏航或停机，不能凭一张图用季风判定月份。
+
+几个弱条件叠起来往往有用。有积雪、蓝天和一根长影，就比较“哪里有积雪且当时晴”和“哪里太阳低且方位吻合”。有钟点没有经度，先取东西跨度大的城市比太阳高度。同一暮光带里的地点，再用纬度、水面宽度和远山层次区分。地图只剩一个候选时，仍保留漏测地区的可能。
+
+## 山脊与水岸
+
+山形比对用 [scan.py 与 horizon.py](ridges.md)，水位和岸线用[多期影像](maps.md#水位与岸线)。下面是人工查看的入口。
+
+| 入口 | 怎样查 | 能验证到什么程度 |
+|---|---|---|
+| [Google Earth Pro](https://www.google.com/earth/about/versions/) · 全球 | 沿候选道路放几组视点，逐步降低高度，倾斜到与照片相近，用路径高程、标尺和历史影像比山口高度、两脊间距、河宽与岸线凹角 | 看多个峰、鞍部、远峰从哪侧露出。高程网格会削平小凸起，树冠、采石、水位也会变 |
+| [PeakFinder](https://www.peakfinder.com/) / [PeakVisor](https://peakvisor.com/) · 全球 | 前者输入坐标或山名改观察点，对地平线、峰名和方位。后者有三维模型和 App 叠山，部分功能需订阅 | 观察点不等于被看的峰。单峰放大给不出距离，可用[两组远近地标](camera.md#两种求交)约束 |
+| [天地图](https://www.tianditu.gov.cn/) / [1∶100 万地理信息目录](https://www.webmap.cn/commres.do?method=result100W) · 中国 | 按省、地名或图幅看水系、交通和地貌。搜“省名 水系图”“县名 灌区 航拍”“南水北调 中线 穿山”补工程名称 | 小渠和新水库可能缺失，用 [OSM 水系](overpass.md)与多期卫星图补 |
+| [国家海洋环境预报中心](https://www.nmefc.cn/) / [NOAA 潮位站](https://tidesandcurrents.noaa.gov/) | 选邻近潮站与日期，核潮时、时区、预报或实测，结合露滩和堤脚高度 | 站点可能离得远，港池和风暴增水会改变潮位。消波块或坡面也可能刚施工 |
 
 ## 植被、交通、统计和公开报道
 
-| 入口及地区 | 输入 → 输出与容易误用之处 |
+| 入口 | 用法与容易误用之处 |
 |---|---|
-| [GBIF 物种检索](https://www.gbif.org/species/search) / [观测记录](https://www.gbif.org/occurrence/search) · 全球 | 俗名找候选学名，核同物异名，转地图筛有坐标、出现记录、年份、坐标精度和记录类型。对照[质量说明](https://training.gbif.org/en/data-use/data-quality)。园艺栽培、标本馆坐标和采样密度会改变点图，地图空白不等于物种缺席。网页会拒绝脚本，[公开接口](https://techdocs.gbif.org/en/openapi/v1/occurrence)可直接查，如 `https://api.gbif.org/v1/occurrence/search?scientificName=Plumeria%20rubra&country=CN&hasCoordinate=true`。 |
-| [中国国家地理竹林资料](https://www.dili360.com/cng/article/p5350c3d64ef4430.htm) / [台湾农业知识网](https://kmweb.moa.gov.tw/subject/subject.php?id=61211&print=Y) · 中国大陆及台湾 | 查竹林、水稻、槟榔等分布，结合海拔、月份和连片规模排序。按县找农业统计，区分自然群落、产区、园林移植和消费习惯。 |
-| [道路交通标线国家标准检索](https://std.samr.gov.cn/search/stdPage?q=GB5768.3) · 中国大陆 | 查 GB 5768.3，对照拍摄年的适用版本与当地道路等级，再用车道分界线的实段和间隙估里程。视频被变速或当地标线不同则不能照搬长度。 |
-| [台湾大车队](https://www.55688.com.tw/investor-relations/company-info) / [高速公路局](https://www.freeway.gov.tw/Publish.aspx?cnid=1906&p=4619) · 台湾 | 用车身号码与品牌核服务地区，按路线图找山区国道，再用街景核混凝土护栏、温室与聚落。出租车可跨区域。 |
-| [汽车之家](https://www.autohome.com.cn/) / [懂车帝](https://www.dongchedi.com/) · 中国 | 对车灯、窗线与年款配置，查上市新闻给拍摄年代下界。相似改款、海外同型和年款提前上市都会干扰。车牌代码、电话区号可按地区查交通或电信机构的同期公告。 |
-| [国家统计局数据](https://data.stats.gov.cn/) / [统计年鉴](https://www.stats.gov.cn/sj/ndsj/) · 中国 | 看分年度、分省的居民耐用品、气候和经济指标，留意城乡分组、分母与年份。图里看不见空调可能因为遮挡和楼龄，不宜由省均值推具体照片。 |
-| [外交部](https://www.mfa.gov.cn/) / [驻菲律宾使馆](https://ph.china-embassy.gov.cn/) / [Inquirer](https://www.inquirer.net/)、[Philstar](https://www.philstar.com/)、[SCMP](https://www.scmp.com/) 和[菲龙网](https://www.flw.ph/) · 事件与驻外资料 | 以当地地名、别名、日期和事件词查原报道及公开图片，区分独立采访与同源转载。某地确有事件，不能自动证实网传照片、人物或叙事与事件有关。 |
+| [GBIF 物种检索](https://www.gbif.org/species/search) / [观测记录](https://www.gbif.org/occurrence/search) · 全球 | 由俗名找学名，核同物异名，按坐标、年份、精度和记录类型筛，见[质量说明](https://training.gbif.org/en/data-use/data-quality)。园艺栽培、标本馆坐标和采样密度会改变点图，空白不等于没有。网页会拒绝脚本，直接查[公开接口](https://techdocs.gbif.org/en/openapi/v1/occurrence)，如 `https://api.gbif.org/v1/occurrence/search?scientificName=Plumeria%20rubra&country=CN&hasCoordinate=true` |
+| [中国国家地理竹林资料](https://www.dili360.com/cng/article/p5350c3d64ef4430.htm) / [台湾农业知识网](https://kmweb.moa.gov.tw/subject/subject.php?id=61211&print=Y) | 竹林、水稻、槟榔等分布，结合海拔、月份和连片规模排序，按县找农业统计。分清自然群落、产区、园林移植和消费习惯 |
+| [道路交通标线国家标准](https://std.samr.gov.cn/search/stdPage?q=GB5768.3) · 中国大陆 | GB 5768.3，按拍摄年的版本和道路等级，用车道线的实段和间隙估里程。视频变速或当地标线不同时不能照搬 |
+| [台湾大车队](https://www.55688.com.tw/investor-relations/company-info) / [高速公路局](https://www.freeway.gov.tw/Publish.aspx?cnid=1906&p=4619) · 台湾 | 用车身号码与品牌核服务地区，按路线图找山区国道，再用街景核护栏、温室与聚落。出租车可跨区 |
+| [汽车之家](https://www.autohome.com.cn/) / [懂车帝](https://www.dongchedi.com/) · 中国 | 对车灯、窗线与年款，上市新闻给出拍摄年代下界。相似改款、海外同型和提前上市会干扰。车牌代码、电话区号查交通或电信机构的同期公告 |
+| [国家统计局数据](https://data.stats.gov.cn/) / [统计年鉴](https://www.stats.gov.cn/sj/ndsj/) · 中国 | 分年、分省的耐用品、气候和经济指标，留意城乡分组、分母与年份。省均值推不出一张照片，看不见空调也可能是遮挡或楼龄 |
+| [外交部](https://www.mfa.gov.cn/) / [驻菲律宾使馆](https://ph.china-embassy.gov.cn/) / [Inquirer](https://www.inquirer.net/)、[Philstar](https://www.philstar.com/)、[SCMP](https://www.scmp.com/) 和[菲龙网](https://www.flw.ph/) | 用当地地名、别名、日期和事件词查原报道，区分独立采访与同源转载。确有事件，不能证明网传照片与它有关 |

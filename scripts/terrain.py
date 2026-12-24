@@ -25,14 +25,14 @@ def optional(name):
     try:
         return import_module(name)
     except (ImportError, OSError) as exc:
-        package = "pillow" if name.startswith("PIL") else name
+        package = {"PIL": "pillow", "cv2": "opencv-python-headless"}.get(name.split(".")[0], name)
         raise ValueError(f"无法加载 {name}，可在虚拟环境运行 python3 -m pip install {package}。"
                          f"用 terrain.py check 核对当前解释器。{exc}") from exc
 
 
 def check():
     report = {"python": sys.version.split()[0], "executable": sys.executable}
-    for name in ("numpy", "rasterio", "PIL", "osmium", "pyarrow"):
+    for name in ("numpy", "rasterio", "PIL", "osmium", "pyarrow", "cv2"):
         try:
             module = optional(name)
             report[name] = getattr(module, "__version__", None) or version(name)

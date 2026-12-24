@@ -2,7 +2,7 @@
 name: geolocate-photos
 description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁、机窗航拍和星空。
 metadata:
-  version: "2.4.0"
+  version: "2.5.0"
 ---
 
 # 照片地理定位
@@ -30,9 +30,12 @@ metadata:
 | 毫无头绪、候选太多，或查了一轮全部落空 | [从零到候选名单](references/candidates.md)，各种入口、俯视草图、名单排除、把一个地区的同类地点列全 |
 | 看得见某样东西，想知道它能说明什么 | [按可见物查线索](references/clues.md)，字牌、道路、建筑、植物、影子、电塔、地形 |
 | 有独特的岩石、建筑、雕塑 | [识图与实拍](references/search.md)，`reverse.py` 批量识图，另有各家识图入口、相册、短视频和房产网站 |
+| 有车牌、固定电话、国外号码、国别贴或网址后缀，哪怕缺一两个字符 | [lookup.py](references/lookup.md)，离线查归属和年代，也能由地名反查 |
+| 看清了校名、小区名、店名、村名 | [places.py](references/places.md)，列出所有同名地点的坐标，或某个市的全部区县和范围框 |
 | 字太小、疑似镜像、原图可能含 GPS | [prepare.py 与 exif.py](references/setup.md#局部与镜像--preparepy)，裁剪、翻转、提亮、读元数据 |
 | 几种地物凑在一起，如高铁桥跨高速、岸边有风机 | [overpass.py 与 osm_extract.py](references/overpass.md)，在线查询 10 个模板，或读离线地图包 |
 | 普通小区，看得见好几栋楼 | [layout.py](references/layout.md)，把楼换算成俯视位置，在建筑数据里找摆法相同的院落 |
+| 看得清路口有几条岔路、夹角和大小路 | [junctions.py](references/junctions.md)，在路网里筛形状相符的路口，含错位十字、环岛、铁路平交 |
 | 有清楚的山脊 | [scan.py](references/ridges.md)，沿区域、路网、水岸批量比山形，可同时比远近好几层 |
 | 数得出几台风机、几根烟囱、几座水塔，或一排输电塔 | [landmarks.py 与 towers.py](references/landmarks.md)，用排列反查机位、朝向和焦距 |
 | 知道日期、钟点，看得见天色、影子、云雪 | [weather.py、sun.py 与历史云图](references/environment.md)，批量查各地当天的天气，另有潮位、植被和统计资料 |
@@ -45,9 +48,12 @@ metadata:
 | 要做什么 | 工具和材料 |
 |---|---|
 | 看卫星图、街景、旧影像，量坐标，换坐标系 | [地图与影像](references/maps.md)，含 `maptiles.py`、`imagery.py` |
+| 有几个候选点或一条路，想批量看附近街景，或拿照片和一批街景图比 | [streetview.py](references/streetview.md)，列年月、取指定朝向、按相似程度排序拼页。国内平台只给链接，手工存的图也能比 |
 | 比较几个候选点的山形 | [horizon.py](references/ridges.md#比较几个候选点--horizonpy) |
 | 由地标算方位、交会、朝向、视场角、高差 | [geo.py 与 camera.py](references/camera.md) |
 | 把远山、地物和道路放在一起精解机位 | [pose.py](references/camera.md#远近景联合解算--posepy) |
+| 有一排等距的桥墩、路灯、电杆，又知道是哪条线 | [interval.py](references/interval.md)，反推站在哪一段、朝哪边。线弯时最准，线直时还要一处地标 |
+| 候选机位上该看见的东西没出现，或想先知道该出现在哪 | [inview.py](references/inview.md)，算目标在不在画面、多大、被山还是楼挡住，能不能据此排除 |
 | 证据互相冲突，或怀疑认错了 | [误判与反例](references/evidence.md) |
 
 命令相对技能目录运行，参数以 `python3 scripts/脚本名.py --help` 为准。

@@ -51,7 +51,7 @@ python3 scripts/overpass.py --query '[out:json][timeout:25];node["power"="tower"
 
 ## 连接与限额
 
-默认 [overpass-api.de](https://overpass-api.de/api/interpreter)。连不上、限流或返回 5xx 时不必等，直接加 `--endpoint https://ovp.dresel.systems/api-as/interpreter` 换亚洲备用实例，只适合亚洲范围，报错里也会给出这个参数。其他实例见[目录](https://wiki.openstreetmap.org/wiki/Overpass_API)。
+默认 [overpass-api.de](https://overpass-api.de/api/interpreter)。连不上、限流或返回 5xx 时不必等，直接加 `--endpoint https://ovp.dresel.systems/api-as/interpreter` 换亚洲备用实例，只适合亚洲范围，欧洲范围用 `https://ovp.dresel.systems/api/interpreter`，报错里也会给出这个参数。其他实例见[目录](https://wiki.openstreetmap.org/wiki/Overpass_API)。
 
 公共实例共享资源，[按需小范围使用](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html)。400 查语法，429 等限流解除，502、504、超时或 JSON 含 `remark` 时缩小范围。`--timeout` 是客户端等待，QL 里的 `[timeout:40]` 是服务器预算，`--max-mb` 默认 8，`--method post` 可指定 POST。报错不是零结果。
 

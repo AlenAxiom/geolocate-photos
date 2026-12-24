@@ -1,0 +1,43 @@
+id,title,url,date,license
+itu-e164,国际电联 各国编号计划目录（国家代码）,https://www.itu.int/oth/T0202.aspx?parent=T0202,2026-12 查阅,国际电联网站条款；只取代码和地名
+un-signs,联合国条约库 1968、1949 年道路交通公约：机动车识别标志,https://treaties.un.org/pages/ViewDetailsIII.aspx?src=TREATY&mtdsg_no=XI-B-19&chapter=11,2026-12-24 状态,联合国网站条款；只取代号
+iana-root,IANA 根区数据库,https://www.iana.org/domains/root/db,2026-12-24 版,公开事实数据
+wd-country,Wikidata 国家条目（行驶侧、部分车辆代号、中文名）,https://www.wikidata.org/,2026-12 查阅,CC0
+wd-iso,Wikidata ISO 3166-2 条目,https://www.wikidata.org/wiki/Property:P300,2026-12 查阅,CC0
+wd-plate,Wikidata 车牌代码（P395），没有和俄罗斯内务部命令原文核对，三位代码不全,https://www.wikidata.org/wiki/Property:P395,2026-12 查阅,CC0
+cn-ga36-2018,GA 36—2018 机动车号牌，附录 A,https://commons.wikimedia.org/wiki/File:GA_36-2018.pdf,2018,政府文件（法规、标准不受著作权保护）
+cn-ga36-2007,GA 36—2007 机动车号牌，附录 A,https://commons.wikimedia.org/wiki/File:GA_36-2007.pdf,2007,政府文件（法规、标准不受著作权保护）
+cn-ga36-1992,GA 36—92 机动车号牌，附录 A,https://commons.wikimedia.org/wiki/File:GA_36-1992.pdf,1992,政府文件（法规、标准不受著作权保护）
+cn-ga36-m2,GA 36—2018 第 2 号修改单,http://www.gzparking.com/webfile/upload/2026/04-29/11-14-4404851036837864.pdf,2026-02-28,政府文件（法规、标准不受著作权保护）
+cn-mca,民政部 全国行政区划信息查询平台,http://xzqh.mca.gov.cn/map,2026-12 查阅,政府公开信息；只取地名和区号
+news-jx,雄安官网：冀X 启用,http://www.xiongan.gov.cn/2023-03/30/c_1211962501.htm,2023-03-30,公开事实
+news-su,光明网：江苏只有苏州有两个代号,https://m.gmw.cn/2025-11/11/content_1304220811.htm,2025-11-11,公开事实
+news-zm,杭州本地宝：浙M 启用（只看过搜索摘要）,https://hz.bendibao.com/,2024-10,公开事实
+news-yv,大河票务网：豫V 启用（只看过搜索摘要）,https://www.dahepiao.com/news1/20200911157082.html,2020-09-11,公开事实
+news-ew,武汉市政府网：鄂W 启用（只看过搜索摘要）,https://www.wuhan.gov.cn/,2022-04-25,公开事实
+news-su2,澎湃转载：陕U 启用（只看过搜索摘要）,https://m.thepaper.cn/baijiahao_6856577,2020-04,公开事实
+news-merge,澎湃新闻：各地区号合并日期,https://www.thepaper.cn/newsDetail_forward_1699797,2017,公开事实
+news-csz,新浪科技、凤凰网：长株潭统一 0731,https://news.ifeng.com/mainland/200906/0627_17_1222880.shtml,2009-06,公开事实
+news-ms,新浪新闻：眉山 0833 改 028,https://news.sina.com.cn/c/2010-01-30/061617017482s.shtml,2010-01-30,公开事实
+news-fs,新浪新闻：抚顺、铁岭并入 024,https://news.sina.cn/sa/2011-08-07/detail-ikftssap3990674.d.html,2011-08-07,公开事实
+news-bx,央广网：本溪 0414 并入 024,http://news.cnr.cn/native/city/201404/t20140414_515287793.shtml,2014-04-14,公开事实
+news-hi,新浪科技：海南统一 0898,https://tech.sina.com.cn/it/t/66455.shtml,2001-05,公开事实
+news-cq,重庆时报：0811 改 023,https://news.sina.com.cn/o/2017-03-13/doc-ifychavf2556524.shtml,2017-03-13,公开事实
+news-gzl,长春市政府：公主岭区号改 0431,http://www.changchun.gov.cn/zw_33994/tzgg/202412/t20241204_3364050.html,2024-12-04,政府公开信息
+news-lw,齐鲁网：莱芜区号改 0531,https://news.iqilu.com/shandong/shandonggedi/20200420/4524456.shtml,2020-04-20,公开事实
+news-ch,新浪新闻：巢湖、庐江区号改 0551,http://news.sina.com.cn/c/sd/2012-12-24/104925878764_2.shtml,2012-12-24,公开事实
+weak-old,转载的旧区号表和搜索摘要，没找到官方原文,,,公开事实
+jp-area,日本总务省 市外局番の一覧,https://www.soumu.go.jp/main_content/000141817.pdf,2026-03-01,日本政府网站利用条款（可再利用，注明出处）
+jp-plate,日本《自動車登録規則》別表第一；导入日期据国土交通省资料,https://laws.e-gov.go.jp/law/345M50000800007,2026-04-01 施行版,政府文件（法规、标准不受著作权保护）
+kz-plate,哈萨克斯坦车牌地区码（Tengrinews 报道，没有找到官方原文）,https://tengrinews.kz/autonews/nomera-regionov-kazahstana-avtomobilnyih-nomerah-polnyiy-596775/,2026-04-13,公开事实
+vn-plate-2025,越南公安部 51/2025/TT-BCA 附录 2（LuatVietnam 转录）,https://luatvietnam.vn/tin-van-ban-moi/quy-dinh-ve-bien-so-xe-cua-34-tinh-thanh-tu-01-7-2025-186-102811-article.html,2025-07-01,政府文件（法规、标准不受著作权保护）
+vn-plate-2020,越南公安部 58/2020/TT-BCA（LuatVietnam 转录）,https://luatvietnam.vn/tin-phap-luat/ky-hieu-bien-so-xe-o-to-xe-may-cua-63-tinh-thanh-trong-nuoc-230-26792-article.html,2020-08-01,政府文件（法规、标准不受著作权保护）
+id-plate,印尼国家警察条例 2021 年第 7 号附件,https://peraturan.bpk.go.id/Download/219644/Perpol%20No.%207%20th%202021%20ttg%20regident_lampiran.pdf,2021,政府文件（法规、标准不受著作权保护）
+de-plate,德国联邦机动车管理局 Zulassungsbehörden 名录（av1）,https://www.kba.de/SharedDocs/Downloads/DE/Anschriftenverzeichnisse/av1_2026_07_pdf.pdf?__blob=publicationFile&v=9,2026-10,官方名录；只取代号和办事处所在地
+itu-kr,国际电联 韩国编号计划通报,https://www.itu.int/oth/default.aspx?lang=en&parent=T0202000072,2004-03-01,国际电联网站条款；只取代码和地名
+itu-tw,国际电联 中国台湾编号计划通报,https://www.itu.int/oth/default.aspx?lang=en&parent=T02020000EB,2023-01-10,国际电联网站条款；只取代码和地名
+itu-tr,国际电联 土耳其编号计划通报,https://www.itu.int/oth/default.aspx?lang=en&parent=T02020000D6,2018-03-02,国际电联网站条款；只取代码和地名
+itu-ru,国际电联 俄罗斯编号计划通报,https://www.itu.int/oth/default.aspx?lang=en&parent=T02020000AD,2016-10-26,国际电联网站条款；只取代码和地名
+itu-kz,国际电联 哈萨克斯坦编号计划通报,https://www.itu.int/oth/default.aspx?lang=en&parent=T020200006F,2022-06-01,国际电联网站条款；只取代码和地名
+itu-th,国际电联 泰国编号计划通报,https://www.itu.int/oth/default.aspx?lang=en&parent=T02020000CD,2020-01-21,国际电联网站条款；只取代码和地名
+itu-vn,国际电联 越南编号计划通报,https://www.itu.int/oth/default.aspx?lang=en&parent=T02020000E4,2016-11,国际电联网站条款；只取代码和地名

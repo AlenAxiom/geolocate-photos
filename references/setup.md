@@ -4,14 +4,16 @@
 
 | 可选依赖 | 用在哪里 |
 |---|---|
-| NumPy | 必需：[landmarks.py](landmarks.md)、[layout.py](layout.md)、[pose.py](camera.md#远近景联合解算--posepy)、[多层山脊](ridges.md#远近几层山脊一起比)、[interval.py](interval.md)、[stars.py](stars.md) 自动认星和并行。其他山形比对和 `towers.py` 有它更快 |
+| NumPy | 必需：[landmarks.py](landmarks.md)、[layout.py](layout.md)、[pose.py](camera.md#远近景联合解算--posepy)、[多层山脊](ridges.md#远近几层山脊一起比)、[interval.py](interval.md)、[satrank.py](satrank.md)、[stars.py](stars.md) 自动认星和并行。其他山形比对和 `towers.py` 有它更快 |
 | Rasterio，连同 NumPy | Copernicus 高程、GeoTIFF、分类水体、Sentinel-2 切片和植被指数 |
-| Pillow | PNG 拼图、识图缩略图拼页、小区候选拼图。连同 NumPy 可从照片里找星点和成排的柱子 |
+| Pillow | PNG 拼图、识图缩略图拼页、小区候选拼图。连同 NumPy 可从照片里找星点和成排的柱子。[proof.py](proof.md)、[satrank.py](satrank.md) 必需 |
+| RapidOCR 和 onnxruntime | [readtext.py](readtext.md) 读竖排招牌和街景更好，macOS 不装也能读。连同依赖下载约 90 MB，韩文另下约 13 MB |
 | PyArrow，连同 NumPy | `layout.py fetch` 取建筑轮廓 |
 | opencv-python-headless，连同 NumPy | [streetview.py](streetview.md) 取图、裁全景和比对。拼页另需 Pillow。列点和生成链接不用装 |
 | osmium 4 以上 | 读 `.osm.pbf` 离线包 |
 | FFmpeg | `prepare.py` 和 [reverse.py](search.md#批量识图--reversepy) |
 | ExifTool | 更完整的元数据，没有时用内置解析 |
+| SigLIP 2 模型，约 1.5 GB | [satrank.py](satrank.md#模型) 用文字或参考图排卫星图。用户同意后运行 `python3 scripts/satrank.py fetch-model siglip2 --yes`，默认从国内的魔搭下载 |
 | Lightpanda | 读靠脚本加载的网页 |
 
 ## 补齐环境

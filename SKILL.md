@@ -2,7 +2,7 @@
 name: geolocate-photos
 description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁、机窗航拍和星空。
 metadata:
-  version: "2.5.0"
+  version: "2.6.0"
 ---
 
 # 照片地理定位
@@ -33,7 +33,9 @@ metadata:
 | 有车牌、固定电话、国外号码、国别贴或网址后缀，哪怕缺一两个字符 | [lookup.py](references/lookup.md)，离线查归属和年代，也能由地名反查 |
 | 看清了校名、小区名、店名、村名 | [places.py](references/places.md)，列出所有同名地点的坐标，或某个市的全部区县和范围框 |
 | 字太小、疑似镜像、原图可能含 GPS | [prepare.py 与 exif.py](references/setup.md#局部与镜像--preparepy)，裁剪、翻转、提亮、读元数据 |
+| 招牌、路牌的字太多或太小，看不过来 | [readtext.py](references/readtext.md)，本机读字，整图加放大分块，可试镜像。照片不上传 |
 | 几种地物凑在一起，如高铁桥跨高速、岸边有风机 | [overpass.py 与 osm_extract.py](references/overpass.md)，在线查询 10 个模板，或读离线地图包 |
+| 知道东西从上面看长什么样，又只知道大概在哪一带 | [satrank.py](references/satrank.md)，把区域切格取卫星图，按描述或俯视参考图排先后。地图标过的先查 `overpass.py`。大陆没有可批量取的高清来源 |
 | 普通小区，看得见好几栋楼 | [layout.py](references/layout.md)，把楼换算成俯视位置，在建筑数据里找摆法相同的院落 |
 | 看得清路口有几条岔路、夹角和大小路 | [junctions.py](references/junctions.md)，在路网里筛形状相符的路口，含错位十字、环岛、铁路平交 |
 | 有清楚的山脊 | [scan.py](references/ridges.md)，沿区域、路网、水岸批量比山形，可同时比远近好几层 |
@@ -55,6 +57,8 @@ metadata:
 | 有一排等距的桥墩、路灯、电杆，又知道是哪条线 | [interval.py](references/interval.md)，反推站在哪一段、朝哪边。线弯时最准，线直时还要一处地标 |
 | 候选机位上该看见的东西没出现，或想先知道该出现在哪 | [inview.py](references/inview.md)，算目标在不在画面、多大、被山还是楼挡住，能不能据此排除 |
 | 证据互相冲突，或怀疑认错了 | [误判与反例](references/evidence.md) |
+| 候选有好几个，线索互相打架 | [shortlist.py](references/shortlist.md)，记候选、线索和排除理由，算分可复核，列出最该查的事。可用可不用 |
+| 想让别人看懂凭什么 | [proof.py](references/proof.md)，把机位、朝向、误差圈、地标和照片画成一张图 |
 
 命令相对技能目录运行，参数以 `python3 scripts/脚本名.py --help` 为准。
 

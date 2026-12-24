@@ -10,9 +10,12 @@
 
 - **找出大致地点**　按文字、建筑、植被、地形、道路、天空等线索列候选，也可以批量识图，按几栋楼的摆法找小区，或按岔路和夹角找路口。
 - **查车牌、区号和地名**　离线查车牌、电话区号和国别代码的归属，缺一两个字符也行。看清了校名、店名、村名，可以列出所有同名地点的坐标。
+- **按俯视样子找地方**　把一片区域的卫星图切成格，按文字描述或参考图排先后。中国大陆没有可以批量取的高清来源，要用自己存的图。
 - **算出精确位置**　用远山轮廓、输电塔、风机、道路、成排的桥墩和地标反推拍摄点与朝向，也能算某个目标该不该出现在画面里。
 - **拿街景比对**　批量取候选点附近的 Panoramax、Mapillary 街景，按和照片的相似程度排序拼页。百度、腾讯、高德、Google 只给网页链接。
 - **看星星定大致地区**　认出几颗星，量一条竖线或地平线，再有准确时间，就能估出经纬度。没有准确时间只能估纬度。全程在本机计算。
+- **读招牌小字**　在本机把照片里的字读一遍，也能检查照片是否左右翻转。
+- **整理证据**　记下候选和线索，算出谁更站得住，再把机位、朝向和误差画成一张图。
 - **推断时间**　用太阳方位、影长、当天的天气、卫星影像和工程进度缩小日期。
 
 技能提供工具、入口和常见误判，不规定固定步骤。完整清单见 [SKILL.md](SKILL.md)。
@@ -50,11 +53,13 @@ git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.agents/skills/geo
 | 可选项 | 用途 |
 |---|---|
 | FFmpeg | 裁图、提亮、视频取帧、批量识图 |
-| NumPy | 大范围山形扫描、联合解算、地物排列和等间距反查、按楼群布局找小区、自动认星 |
+| NumPy | 大范围山形扫描、联合解算、地物排列和等间距反查、按楼群布局找小区、卫星图排序、自动认星 |
 | PyArrow | 下载候选城市的建筑轮廓 |
 | Rasterio | Copernicus 高程、GeoTIFF、Sentinel-2 |
-| Pillow | 拼图和缩略图拼页、从照片里找星点和成排的柱子 |
+| Pillow | 拼图和缩略图拼页、从照片里找星点和成排的柱子、画证据图、卫星图排序 |
 | OpenCV | 街景取图、裁全景和比对 |
+| RapidOCR | 读竖排招牌和街景里的字，macOS 不装也能读 |
+| SigLIP 2 模型，约 1.5 GB | 用文字或参考图给卫星图排序，下载前会先问你 |
 | osmium | 读取离线 OpenStreetMap 数据 |
 | ExifTool | 读取更完整的照片元数据 |
 | Lightpanda | 读取靠脚本加载的网页 |
@@ -74,6 +79,6 @@ git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.agents/skills/geo
 
 ## 许可
 
-代码和文档采用 [MIT](LICENSE)。脚本联网取得的数据各有许可，其中 `scripts/layout.py` 使用的建筑轮廓来自 GlobalBuildingAtlas（CC BY-NC 4.0），不得商用。随附的亮星表选自 Wikidata（CC0），少数星等取自 Yale 亮星星表。车牌和区号表整理自各国法规、官方名录、国际电联通报和 Wikidata，逐项来源见 [sources.csv](scripts/lookup_data/sources.csv)。街景图片的作者和许可随结果一起给出，转用时请照做。
+代码和文档采用 [MIT](LICENSE)。脚本联网取得的数据各有许可，其中 `scripts/layout.py` 使用的建筑轮廓来自 GlobalBuildingAtlas（CC BY-NC 4.0），不得商用。随附的亮星表选自 Wikidata（CC0），少数星等取自 Yale 亮星星表。车牌和区号表整理自各国法规、官方名录、国际电联通报和 Wikidata，逐项来源见 [sources.csv](scripts/lookup_data/sources.csv)。街景和卫星图的作者和许可随结果一起给出，转用时请照做。
 
 贡献者见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。

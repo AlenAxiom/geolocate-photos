@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""由照片横坐标换算真方位、标定视角、后方交会或估计相对高度。"""
+"""由照片横坐标换算真方位、标定视角、由墙线求视场角、后方交会或估计相对高度。"""
 import argparse
 import json
 import math as m
@@ -272,6 +272,72 @@ def fit(width, marks, station=None, fov=None, fov_range=(1, 179)):
     return dict(best, alternatives=solutions[1:], warnings=warnings)
 
 
+def meet(lines):
+    """Point closest to every line, weighting each by how well its direction is known from there."""
+    weights, point = [1.]*len(lines), None
+    for _ in range(12):
+        sxx = sxy = syy = bx = by = 0
+        for (x1, y1, x2, y2), w in zip(lines, weights):
+            size = m.hypot(x2-x1, y2-y1)
+            nx, ny = (y1-y2)/size, (x2-x1)/size
+            c = nx*x1+ny*y1
+            sxx, sxy, syy = sxx+w*nx*nx, sxy+w*nx*ny, syy+w*ny*ny
+            bx, by = bx+w*nx*c, by+w*ny*c
+        det = sxx*syy-sxy*sxy
+        if det <= 1.e-9*(sxx+syy)**2:
+            raise ValueError("同一组的线在画面里几乎平行，求不出消失点，换收拢更明显的线")
+        point = (syy*bx-sxy*by)/det, (sxx*by-sxy*bx)/det
+        weights = [(m.hypot(x2-x1, y2-y1)/max(m.hypot(point[0]-(x1+x2)/2, point[1]-(y1+y2)/2), 1))**2
+                   for x1, y1, x2, y2 in lines]
+        top = max(weights)
+        weights = [w/top for w in weights]
+    return point
+
+
+def vanish(width, height, groups):
+    """Two horizontal, mutually perpendicular directions fix the focal length of an uncropped picture."""
+    if not (width > 0 and height > 0):
+        raise ValueError("图宽和图高须为正")
+    for lines in groups:
+        if len(lines) < 2:
+            raise ValueError("--a 和 --b 各要至少两条线，如同一面墙的檐口和腰线")
+        if any(not all(map(m.isfinite, v)) or m.hypot(v[2]-v[0], v[3]-v[1]) < 2 for v in lines):
+            raise ValueError("每条线给两个分开的端点 X1 Y1 X2 Y2")
+    cx, cy = width/2, height/2
+
+    def solve(groups):
+        (ax, ay), (bx, by) = map(meet, groups)
+        square = -((ax-cx)*(bx-cx)+(ay-cy)*(by-cy))
+        if square <= 0:
+            raise ValueError("两组线不像互相垂直的水平墙线，或图片裁切得很偏，无法求视场角")
+        return m.sqrt(square), (ax, ay), (bx, by)
+
+    def view(focal):
+        return 2*m.degrees(m.atan2(width/2, focal))
+    focal, a, b = solve(groups)
+    change = []
+    for g, lines in enumerate(groups):
+        for k, line in enumerate(lines):
+            for end in (1, 3):
+                moved = [list(map(list, v)) for v in groups]
+                moved[g][k][end] += 1
+                try:
+                    change.append(view(solve(moved)[0])-view(focal))
+                except ValueError:
+                    change.append(180.)
+    spread = m.sqrt(sum(d*d for d in change))
+    slope = (b[1]-a[1])/(b[0]-a[0]) if b[0] != a[0] else m.inf
+    out = {"fov_deg": round(view(focal), 2), "focal_px": round(focal, 1), "fov_error_deg_per_px": round(spread, 2),
+           "vanishing_points": [[round(v, 1) for v in p] for p in (a, b)],
+           "horizon_y_at_center": round(a[1]+slope*(cx-a[0]), 1), "horizon_tilt_deg": round(m.degrees(m.atan(slope)), 2),
+           "offset_deg": [round(geo.pixel_offset(p[0], width, focal), 2) for p in (a, b)], "warnings": []}
+    if spread > 8:
+        out["warnings"].append("差 1 像素视场角就变很多，加几条更长、收拢更明显的线")
+    if abs(m.degrees(m.atan(slope))) > 5:
+        out["warnings"].append("水平线倾斜超过 5 度，检查是否选错线，或照片本身歪了")
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__+" 使用居中、近水平的直线投影。坐标按纬度、经度。")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -279,10 +345,17 @@ def main():
         ("pixel", "像素 x 与真北顺时针方位互换"),
         ("calibrate", "已知机位和至少两个地标，反推镜头朝向和水平视场角"),
         ("resect", "由至少三个地标反推机位和朝向，视场角未知时至少四个"),
+        ("vanish", "由两组互相垂直的水平墙线，求未裁切照片的视场角和水平线"),
         ("height", "由水平线、目标行坐标和水平距离估计相机高出目标多少米"),
     ]:
         p = sub.add_parser(name, help=desc, description=desc+"。方位、视场角单位为度。")
         p.add_argument("--width", required=True, type=int, help="原图宽度，像素")
+        if name == "vanish":
+            p.add_argument("--height", required=True, type=int, help="原图高度，像素")
+            for side in "ab":
+                p.add_argument(f"--{side}", nargs=4, type=float, action="append", required=True,
+                               metavar=("X1", "Y1", "X2", "Y2"), help="这一方向上一条线的两个端点，至少给两条，可重复")
+            continue
         group = p.add_mutually_exclusive_group(required=name in ("pixel", "height"))
         group.add_argument("--fov", type=float, help="已知水平视场角，度")
         group.add_argument("--focal35", type=float, help="35 mm 等效焦距，按横幅宽 36 mm 换算")
@@ -307,6 +380,9 @@ def main():
     a = parser.parse_args()
     try:
         fov = None
+        if a.cmd == "vanish":
+            print(json.dumps(vanish(a.width, a.height, (a.a, a.b)), ensure_ascii=False, allow_nan=False))
+            return
         if a.fov is not None or a.focal35 is not None:
             fov, focal = lens(a.width, a.fov, a.focal35)
         if a.cmd == "pixel":

@@ -24,7 +24,7 @@ from terrain import optional
 ATLAS = "https://data.source.coop/tge-labs/globalbuildingatlas-lod1"
 CREDIT = "GlobalBuildingAtlas LoD1, https://github.com/zhu-xlab/GlobalBuildingAtlas"
 COLUMNS = ("lat", "lon", "length", "width", "axis", "height", "fill")
-SIDES = ("left", "right", "center", "open")
+SIDES = ("left", "right", "left-end", "right-end", "center", "open")
 M = math.pi*geo.R/180  # Metres in one degree of latitude.
 CAP = 9.  # Most a single reading may cost, equal to three tolerances.
 
@@ -354,7 +354,7 @@ def template(path):
         else:
             items.append((r.get("name") or str(k), x, y, side))
     if len(items) < 3 or sum(i[3] != "center" for i in items) < 2:
-        raise ValueError("至少要三栋楼，其中两栋标明 side 为 left 或 right")
+        raise ValueError("至少要三栋楼，其中两栋标明 side 为 left、right 或 left-end、right-end")
     if len(items) > 20:
         raise ValueError("最多 20 栋楼，可先用错位、间距最有特点的几栋")
     return items, clear
@@ -425,12 +425,14 @@ class Finder:
         along = np.exp(1j*np.radians(90-b[:, 4]))  # East + i north.
         z = b[:, 1]+1j*b[:, 0]
         out = {"center": (z, np.zeros(len(b), dtype=complex), np.arange(len(b)))}
-        for side, turn in (("right", 1j), ("left", -1j)):
-            z2, d2 = [], []
-            for d in (along, -along):
-                z2.append(z-d*b[:, 2]/2-d*turn*b[:, 3]/2)
-                d2.append(d)
-            out[side] = np.concatenate(z2), np.concatenate(d2), np.tile(np.arange(len(b)), 2)
+        # With an end wall towards the camera the same corners are read with length and width exchanged.
+        for end, face, wide, deep in (("", along, b[:, 2], b[:, 3]), ("-end", along*1j, b[:, 3], b[:, 2])):
+            for side, turn in (("right", 1j), ("left", -1j)):
+                z2, d2 = [], []
+                for d in (face, -face):
+                    z2.append(z-d*wide/2-d*turn*deep/2)
+                    d2.append(d)
+                out[side+end] = np.concatenate(z2), np.concatenate(d2), np.tile(np.arange(len(b)), 2)
         return out
 
     def lookup(self, near, spots, k, turn):
@@ -453,8 +455,8 @@ class Finder:
         return index, best
 
     def tilt(self, d, turn, k):
-        """Degrees between the long side and the picture plane."""
-        rest = d/turn*(1 if self.side[k] == "right" else -1)
+        """Degrees between the wall facing the camera and the picture plane."""
+        rest = d/turn*(1 if self.side[k].startswith("right") else -1)
         return self.np.degrees(self.np.angle(rest))
 
     def solve(self, ids, prior=.12):
@@ -560,6 +562,9 @@ class Finder:
             for m in range(k):
                 good &= (owner[:, k] != owner[:, m]) | (self.side[k] != self.side[m])
         good &= (abs(g) >= 1-a.scale*1.2) & (abs(g) <= 1+a.scale*1.2)
+        if a.heading:
+            lo, hi = a.heading
+            good &= (90-np.degrees(np.angle(g*1j))-lo) % 360 <= hi-lo
         order = np.flatnonzero(good)
         order = order[np.argsort(cost[order], kind="stable")[:4000]]
         if not len(order):
@@ -628,6 +633,11 @@ def search(a):
         raise ValueError("检查 --scale、--tolerance、--relative、--skew、--parallel、--missing、--top 和 --per-site 的范围")
     if not a.stretch or not all(.4 <= s <= 2.5 for s in a.stretch):
         raise ValueError("--stretch 应在 0.4–2.5 之间")
+    if a.heading:
+        lo, hi = a.heading
+        if not (0 <= lo <= 360 and 0 <= hi <= 360):
+            raise ValueError("--heading 用 0–360 的真方位，跨正北写成如 300 60")
+        a.heading = lo, hi if hi > lo else hi+360
     if a.out and a.out.exists():
         raise ValueError(f"输出文件已存在 {a.out}")
     items, clear = template(a.template)
@@ -838,7 +848,8 @@ def main():
     q.set_defaults(run=plan)
     q = sub.add_parser("search", help="在建筑数据里找同样的布局，离线")
     q.add_argument("template", type=Path, help="CSV，表头 x,y，可选 name,side,radius。相机为原点，x 向右，y 向前，米。"
-                   "side：left 楼体向左延伸，量右侧近角；right 相反；center 楼中心；open 必须空旷的圆")
+                   "side：left 楼体向左延伸，量右侧近角；right 相反；山墙朝镜头用 left-end、right-end；"
+                   "center 楼中心；open 必须空旷的圆")
     q.add_argument("--buildings", type=Path, nargs="+", required=True, help="fetch 的 .npz 或 GeoJSON，可多个")
     q.add_argument("--places", type=Path, help="同 fetch，用来给结果标最近的地名")
     q.add_argument("--missing", type=int, default=1, help="允许几栋楼在数据里找不到，默认 1")
@@ -847,7 +858,8 @@ def main():
     q.add_argument("--scale", type=float, default=.2, help="整体尺寸可以差多少，默认 0.2")
     q.add_argument("--stretch", type=float, nargs="+", default=[.85, 1, 1.18],
                    help="前后距离的倍数，焦距没把握时多试几个，默认 0.85 1 1.18")
-    q.add_argument("--skew", type=float, default=35, help="楼的长边与画面最多偏多少度，默认 35")
+    q.add_argument("--skew", type=float, default=35, help="楼朝镜头那一面与画面最多偏多少度，默认 35，最大 45")
+    q.add_argument("--heading", type=float, nargs=2, metavar=("LO", "HI"), help="镜头真方位的范围，从 LO 顺时针到 HI，如 300 60")
     q.add_argument("--parallel", type=float, default=6, help="各楼彼此平行的误差，度，默认 6。朝向各异时调大")
     q.add_argument("--length", type=float, nargs=2, default=[15, 200], metavar=("LO", "HI"), help="楼长，米")
     q.add_argument("--depth", type=float, nargs=2, default=[5, 40], metavar=("LO", "HI"), help="楼的进深，米")

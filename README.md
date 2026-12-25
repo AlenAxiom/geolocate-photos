@@ -34,7 +34,7 @@ git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.claude/skills/geo
 git clone https://github.com/AlenAxiom/geolocate-photos.git ~/.agents/skills/geolocate-photos
 ```
 
-以后在该目录运行 `git pull` 更新。
+以后在该目录运行 `git pull` 更新，各版本改动见[更新记录](CHANGELOG.md)。
 
 ## 使用
 

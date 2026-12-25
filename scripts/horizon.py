@@ -656,6 +656,12 @@ def fit_report(args, best, slope, ranking, points, fovs, angles, profile):
     if near < 10*args.step_m:
         warnings.append(f"有不少山脊近在 {near:.0f} 米左右，--step-m {args.step_m:g} 偏粗，可能漏掉正确机位。"
                         f"可改用 --step-m {max(10, near/10):.0f} 左右重算")
+    # Crags and trees that the terrain model lacks weigh more the closer the ridge is.
+    middle = sorted(row["distance_m"] for row in projected)[len(projected)//2]
+    slack = best["focal_px"]*getattr(args, "dem_error_m", 8)/middle
+    if slack > .003*args.width:
+        warnings.append(f"山脊多半只有 {middle/1000:.1f} 公里远，高程画不出的石峰和树就能让正确机位也差 {slack:.0f} 像素左右。"
+                        "不能因为误差大或名次靠后就排除一处，要靠岩石、建筑等细节来认")
     if len(fovs) > 1 and best["fov_deg"] in (fovs[0], fovs[-1]):
         warnings.append("最佳视场角位于网格边缘，可检查搜索范围")
     return {"width": args.width, "relief_px": round(relief_px, 4), "ranking": ranking, "best_points": projected,

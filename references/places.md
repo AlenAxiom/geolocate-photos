@@ -1,9 +1,10 @@
 # 地名转坐标 · places.py
 
-招牌、站牌、校名、小区名看得清，想知道它在哪里、有几处重名时用。也能列出一个市的全部区县和范围框，再逐个排查。默认查 OpenStreetMap，不要密钥，只发送名字和范围。
+手里有个名字，想知道它在哪里、有几处重名时用。名字不必来自照片，识图结果、游记和印象里的山名、景区名、村名都行。**画扫描范围之前先查坐标**，凭印象画框容易偏出几公里，把正确机位框在外面。也能列出一个市的全部区县和范围框，再逐个排查。默认查 OpenStreetMap，不要密钥，只发送名字和范围。
 
 ```sh
 python3 scripts/places.py find 清华大学
+python3 scripts/places.py find 雁荡山 --in 温州 --match contains
 python3 scripts/places.py find 实验小学 --in 福州 --match contains --kind amenity=school \
   --endpoint https://ovp.dresel.systems/api-as/interpreter
 python3 scripts/places.py children 福州市 --format csv -o districts.csv
@@ -14,6 +15,7 @@ python3 scripts/places.py links 融侨锦江 --in 福州
 
 - **范围**　`--in` 写行政区，如 `福州`、`福建省/福州市/鼓楼区`、`Paris`，或 `relation/编号`。重名的行政区会一起查，并在 `areas` 里列出。也可用 `--bbox 南 西 北 东` 或 `--near 纬度 经度 --km 5`。不给范围就查全球。
 - **写法**　默认名字完全相同，简称、旧名、中英文名都算。可以一次给几个写法。`--match contains` 找名字里含这几个字的，必须有范围。整座城市还要加 `--kind`（如 `amenity=school`、`shop`、`place=village|hamlet`），否则常会超时。
+- **山名、景区名**　直接用 `--match contains`，不加 `--kind`。地图常没标山本身，却有同名的路、村、公交站、博物馆，几个点凑在一起就是那一带。
 - **结果**　名字、类别、坐标、所在行政区、来源编号和链接。`matched` 说明是按哪个别名命中的。同一条路的相邻几段合成一行，公交站和地铁口排在后面。面状地点给包围框中心，校园、景区可能偏几百米。
 
 ## 列下一级

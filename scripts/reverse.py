@@ -326,6 +326,16 @@ def places(rows):
     return sorted(out, key=lambda p: (-p["sources"], -p["pages"], p["best_rank"] or 999, p["name"]))
 
 
+def leads(table):
+    """Names an engine both suggested and showed in a result, in order of rank, never of frequency.
+
+    Famous places fill the results of any mountain photo, so counting hits would bury the rest.
+    """
+    both = [r for r in table if r["name"] not in REGIONS and r["in_keywords"] and r["best_rank"]]
+    return [f"{r['name']}{'（'+' '.join(r['region'][:2])+'）' if r['region'] else ''} {r['best_crop']}#{r['best_rank']}"
+            for r in sorted(both, key=lambda r: (r["best_rank"], r["name"]))]
+
+
 def by_region(table):
     """Every name once, as "name crop#rank" under the city or province written beside it."""
     out = {}
@@ -442,6 +452,10 @@ def main():
         searches.append(line)
     report.update(searches=searches, regions={r["name"]: r["pages"] for r in table if r["name"] in REGIONS},
                   places=by_region(table))
+    first = leads(table)
+    if first:
+        report = {"leads": first, "leads_note": "既是推荐词、又写在结果标题里的地名，逐个对照画面再取舍。"
+                  "次序和出现次数都不代表可能性，越有名的地方照片越多。正确地点也可能只在下面的 places 里", **report}
     print(json.dumps(report, ensure_ascii=False, indent=1))
     if not any(row["items"] or row["keywords"] for row in rows):
         print("没有取得任何结果，原因见各条 error。这不等于没有相似图。", file=sys.stderr)

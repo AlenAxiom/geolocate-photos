@@ -517,7 +517,8 @@ def find(a, web):
     if not rows:
         notes.append("没有查到。可试当地文字、英文名、旧名或简称，去掉 --kind，放宽范围，或用 links 打开网页地图查")
     if not rows and match == "exact":
-        notes.append("只查了名字完全相同的。要找名字里含这几个字的，加 --match contains 和 --in，城市范围再加 --kind")
+        notes.append("只查了名字完全相同的。要找名字里含这几个字的，加 --match contains 和 --in，超时再加 --kind。"
+                     "山和景区本身常没标，同名的路、村、车站、博物馆却在，也能定出位置")
     return {"query": names, "match": match, "source": a.source, "areas": areas, "total": len(rows),
             "count": len(kept), "places": kept, "notes": notes, "caution": CAUTION,
             "credit": SOURCES[a.source][2]}

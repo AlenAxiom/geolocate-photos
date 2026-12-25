@@ -2,7 +2,7 @@
 name: geolocate-photos
 description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁、机窗航拍和星空。
 metadata:
-  version: "2.7.0"
+  version: "2.8.0"
 ---
 
 # 照片地理定位
@@ -33,7 +33,7 @@ metadata:
 | 看得见某样东西，想知道它能说明什么 | [按可见物查线索](references/clues.md)，字牌、道路、建筑、植物、影子、电塔、地形 |
 | 有独特的岩石、建筑、雕塑 | [识图与实拍](references/search.md)，`reverse.py` 批量识图，另有各家识图入口、相册、短视频和房产网站 |
 | 有车牌、固定电话、国外号码、国别贴或网址后缀，哪怕缺一两个字符 | [lookup.py](references/lookup.md)，离线查归属和年代，也能由地名反查 |
-| 看清了校名、小区名、店名、村名 | [places.py](references/places.md)，列出所有同名地点的坐标，或某个市的全部区县和范围框 |
+| 有一个名字，照片里的、识图搜到的或想到的，如校名、店名、村名、山名、景区名 | [places.py](references/places.md)，列出所有同名地点的坐标，或某个市的全部区县和范围框。画扫描范围前先用它定中心 |
 | 字太小、疑似镜像、原图可能含 GPS | [prepare.py 与 exif.py](references/setup.md#局部与镜像--preparepy)，裁剪、翻转、提亮、读元数据 |
 | 招牌、路牌的字太多或太小，看不过来 | [readtext.py](references/readtext.md)，本机读字，不上传，整图加放大分块，可试镜像。只认中日韩文和拉丁字母，没读到不等于没有字 |
 | 几种地物凑在一起，如高铁桥跨高速、岸边有风机 | [overpass.py 与 osm_extract.py](references/overpass.md)，在线查询 10 个模板，或读离线地图包 |

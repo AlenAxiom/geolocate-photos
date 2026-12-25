@@ -44,4 +44,5 @@ OSM 在国内缺很多小区和店铺。高德、百度、腾讯、天地图的�
 - 请求每秒最多一次，结果存在临时目录，`--offline` 只读缓存，`--dry-run` 只看要发什么。遇到限流会等 5 秒和 10 秒各重试一次。
 - 主服务器忙时用 `--endpoint https://ovp.dresel.systems/api-as/interpreter`（亚洲）或 `https://ovp.dresel.systems/api/interpreter`（欧洲）。
 - 不默认用 Nominatim。[公共服务器的规定](https://operations.osmfoundation.org/policies/nominatim/)不允许把它做进通用地名查询工具。有自建或获准使用的服务时，加 `--source nominatim --nominatim 地址`。
+- `notes` 写“后面可能还有”时，名单没列全，缩小范围再查。
 - 没查到只说明地图里没有。换当地文字、旧名或简称再试。分享结果时保留 [OSM 署名](https://www.openstreetmap.org/copyright)。

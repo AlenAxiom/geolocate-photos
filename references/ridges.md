@@ -37,7 +37,7 @@ python3 scripts/horizon.py match --candidate 35.52 138.74 --candidate 35.52 138.
 - **镜头**　`--heading`、`--fov` 写单值、起止或“起 止 步长”，如 `--heading 350 10` 可跨北。
 - **高度**　`--agl` 是离地高，默认 1.7 米，`--elevation` 直接给海拔，都可列多个，二者不混用。Copernicus 含树冠和楼顶，林间道路的实际高度可能更低，可写 `--agl -8`。
 - **`--min-km`**　略过近处，只检查远山。
-- **输出**　`ranking` 按 `rmse_px` 排序，`best_points` 是首名逐点残差，`warnings` 说明这次比较还排除不了什么。`--svg` 画地形线和观察点，不含原图。水平线在任意列的行号是 `horizon_y + horizon_slope × (x − 图宽/2)`，可交给 [camera.py height](camera.md#由已知距离估拍摄高度)。
+- **输出**　`ranking` 按 `rmse_px` 排序，`best_points` 是首名逐点残差，`relief_px` 是轮廓自身的起伏，误差和它差不多时等于没比出来。`warnings` 说明这次比较还排除不了什么，首位误差大得离谱时会提醒名单里可能没有正确地点。这条很保守，**没提醒不等于名单里有**。`--svg` 画地形线和观察点，不含原图。水平线在任意列的行号是 `horizon_y + horizon_slope × (x − 图宽/2)`，可交给 [camera.py height](camera.md#由已知距离估拍摄高度)。
 
 ### 某处能看见哪段山
 

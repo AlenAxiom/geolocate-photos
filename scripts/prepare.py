@@ -76,10 +76,19 @@ def main():
             p.error("取帧时间须为非负有限数")
         cmd.extend(["-ss", str(a.time)])
     try:
-        cmd.extend(["-i", str(a.source.resolve()), "-frames:v", "1", "-map_metadata", "-1",
-                    "-an", "-sn", "-vf", filters(a), "-c:v", "png", "-f", "image2pipe", "pipe:1"])
-        result = subprocess.run(cmd, capture_output=True, timeout=90)
+        def export(vf):
+            return subprocess.run([*cmd, "-i", str(a.source.resolve()), "-frames:v", "1", "-map_metadata", "-1",
+                                   "-an", "-sn", "-vf", vf, "-c:v", "png", "-f", "image2pipe", "pipe:1"],
+                                  capture_output=True, timeout=90)
+        result = export(filters(a))
         if result.returncode or not result.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
+            # The size after any rotation, which is what --crop refers to.
+            whole = export("format=rgb24").stdout if a.crop else b""
+            if whole.startswith(b"\x89PNG\r\n\x1a\n"):
+                width, height = (int.from_bytes(whole[i:i+4], "big") for i in (16, 20))
+                x, y, w, h = a.crop
+                if x+w > width or y+h > height:
+                    raise ValueError(f"裁剪越界，图片宽 {width}、高 {height}，--crop 要到横 {x+w}、纵 {y+h}。四个数依次是左、上、宽、高")
             detail = result.stderr.decode("utf-8", "replace").strip()[-400:]
             raise ValueError("无法解码、裁剪越界或取帧超出时长。"+detail)
         data = strip_metadata(result.stdout)

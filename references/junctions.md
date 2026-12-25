@@ -4,7 +4,7 @@
 
 ## 直接试
 
-先用 [overpass.py](overpass.md) 取路网（下例不到 0.5 MB），再筛。从 Skill 目录运行，大片区域用 `osm_extract.py`。
+先用 [overpass.py](overpass.md) 取路网（下例不到 0.5 MB），再筛。大片区域用 `osm_extract.py`。
 
 ```sh
 python3 scripts/overpass.py --bbox 35.304 139.529 35.323 139.55 -o net.geojson \

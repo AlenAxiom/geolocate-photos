@@ -112,6 +112,6 @@ python3 scripts/pose.py view.json
 - 每项可加 `pixel_error`、`z_error_m`，点和线还可加 `map_error_m`，填得越小影响越大。全局默认用 `--pixel-error 2`、`--dem-error-m 5`、`--map-error-m 2` 改，有高清影像和 1 米地形时偏松。
 - `"use": false` 的项不参与拟合，只算误差，适合留作检验。拼错的字段会报错。高程选项同 [terrain.py](ridges.md#高程来源--terrainpy)。
 
-**看结果**　`stability` 逐组去掉后重解，看机位移动多少，比只含量测误差的 `uncertainty` 更接近真实把握，`--fast` 可跳过。`groups` 里 `rmse_px` 明显超出 `expected_px` 的，先查认错、坐标偏移和距离范围。`alternatives` 的 `score_gap` 小，表示现有观测分不开。`starts` 比较各起点的最好得分，起点不限制最终位置。`warnings` 汇总可疑之处。
+**看结果**　`stability` 逐组去掉后重解，看机位移动多少，比只含量测误差的 `uncertainty` 更接近真实把握，`--fast` 可跳过。`uncertainty` 是一倍标准差，不是上限，模拟里约三次有一次真机位落在外面。底图整体偏了几米也不算在内。`groups` 里 `rmse_px` 明显超出 `expected_px` 的，先查认错、坐标偏移和距离范围。`alternatives` 的 `score_gap` 小，表示现有观测分不开。`starts` 比较各起点的最好得分，起点不限制最终位置。`warnings` 汇总可疑之处。
 
 相似的弯道和成排的房屋能给出同样自洽的错误答案。把几个候选弯道各写一份观测文件比较，比只解一处可靠。

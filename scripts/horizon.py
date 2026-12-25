@@ -21,6 +21,8 @@ SOURCE = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
 CREDIT = "https://registry.opendata.aws/terrain-tiles/"
 CACHE = Path(os.getenv("XDG_CACHE_HOME") or Path.home()/".cache")/"geolocate-photos"/"terrarium"
 MERCATOR_LIMIT = 85.0511287798
+# Above both, a right place is rare. Tuned by simulate_absent.py.
+ABSENT_PX, ABSENT_DEG = 20., .5
 
 
 class Parser(argparse.ArgumentParser):
@@ -385,6 +387,16 @@ def match_profile(points, width, headings, fovs, slope, max_tilt):
     return best
 
 
+def relief(points, width, max_tilt):
+    """RMS pixels left by a level line, which is what a shapeless outline would score."""
+    return match_profile(points, width, [0], [90], lambda az: 0., max_tilt)["rmse_px"]
+
+
+def level_like(error_px, relief_px, width):
+    """Few points let terrain follow mere reading noise, so tiny relief counts too."""
+    return error_px > .6*relief_px or relief_px < .002*width
+
+
 def predicted(x, width, fit, slope):
     focal = fit["focal_px"]
     u = x-width/2
@@ -504,12 +516,21 @@ def fit_report(args, best, slope, ranking, points, fovs, angles, profile):
                  "cop30": "Copernicus GLO-30"}.get(args.dem, "GeoTIFF")
         overlay(args.svg, args.width, best, points, slope, label)
     warnings = []
+    error, relief_px = best["rmse_px"], relief(points, args.width, args.max_tilt)
     if len(points) < 6 or points[-1][0]-points[0][0] < args.width/4:
         warnings.append("点数少或横向覆盖窄，难以约束视场角和机位")
     x0, y0 = points[0]
     x1, y1 = points[-1]
     if max(abs(y-y0-(x-x0)*(y1-y0)/(x1-x0)) for x, y in points) < 1:
         warnings.append("采样轮廓接近直线，难以辨别朝向")
+    elif level_like(error, relief_px, args.width):
+        warnings.append(f"轮廓自身起伏 {relief_px:.1f} 像素，首位误差 {error:.1f} 像素，拟合和一条平线差不多，"
+                        "不能靠它认地点。可换起伏明显的一段山脊，或换一批候选")
+    # A few badly read points cannot explain an error this large.
+    error_deg = m.degrees(error/best["focal_px"])
+    if error > max(ABSENT_PX, 5*getattr(args, "pixel_error", 0)) and error_deg > ABSENT_DEG:
+        warnings.append(f"首位误差 {error:.0f} 像素（约 {error_deg:.1f}°），远大于平常的量点误差，名单里可能没有正确地点。"
+                        "网格或步长太粗、近坡和树木、认错山脊也会这样。可先减小步长复算，再加入别处的候选")
     key = "score" if "score" in ranking[0] else "rmse_px"
     if len(ranking) > 1 and ranking[1][key]-ranking[0][key] < .5:
         warnings.append("前两名误差相差不足半个像素，可缩小朝向步长复算，并用独立地标核验")
@@ -524,7 +545,8 @@ def fit_report(args, best, slope, ranking, points, fovs, angles, profile):
                         f"可改用 --step-m {max(10, near/10):.0f} 左右重算")
     if len(fovs) > 1 and best["fov_deg"] in (fovs[0], fovs[-1]):
         warnings.append("最佳视场角位于网格边缘，可检查搜索范围")
-    return {"width": args.width, "ranking": ranking, "best_points": projected, "warnings": warnings}
+    return {"width": args.width, "relief_px": round(relief_px, 4), "ranking": ranking, "best_points": projected,
+            "warnings": warnings}
 
 
 def profile(args, terrain, distances):

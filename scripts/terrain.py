@@ -18,6 +18,21 @@ import geo
 
 CREDIT = "https://registry.opendata.aws/copernicus-dem/"
 COP = {"cop30": 3600, "cop90": 1200}
+SETUP = Path(__file__).resolve().parents[1]/"references"/"setup.md"
+# What stops working without each optional piece.
+NEEDS = {
+    "numpy": "landmarks、layout、pose、interval、satrank、多层山脊、stars 自动认星、streetview 比图、inview 的建筑遮挡用不了，其他山形比对变慢",
+    "rasterio": "读不了 Copernicus 高程、GeoTIFF、分类水体和 Sentinel-2。默认的 Terrarium 高程照常可用",
+    "PIL": "proof 和 satrank 用不了，PNG 拼图、识图结果拼页、从照片找星点和柱子也不行",
+    "osmium": "读不了 .osm.pbf 离线地图包，在线查询照常",
+    "pyarrow": "layout fetch 取不了建筑轮廓，按楼群找小区缺数据",
+    "cv2": "streetview 取图、裁全景和比对用不了，列点和给链接照常",
+    "rapidocr": "readtext 读不了字，要和 onnxruntime 一起装",
+    "onnxruntime": "RapidOCR 靠它运行，只装 rapidocr 时 readtext 会报错",
+    "ffmpeg": "prepare 裁图放大、视频取帧和 reverse 识图用不了",
+    "exiftool": "exif 改用内置解析，HEIC 和厂商数据读不出",
+    "lightpanda": "靠脚本加载的网页读不了，如机队和航班时刻表",
+}
 LOCK = contextlib.nullcontext()  # scan.py --jobs swaps in a lock shared by its workers.
 
 
@@ -25,24 +40,34 @@ def optional(name):
     try:
         return import_module(name)
     except (ImportError, OSError) as exc:
-        package = {"PIL": "pillow", "cv2": "opencv-python-headless"}.get(name.split(".")[0], name)
-        raise ValueError(f"无法加载 {name}，可在虚拟环境运行 python3 -m pip install {package}。"
-                         f"用 terrain.py check 核对当前解释器。{exc}") from exc
+        package = name.split(".")[0]
+        package = {"PIL": "pillow", "cv2": "opencv-python-headless"}.get(package, package)
+        raise ValueError(f"无法加载 {name}，当前解释器是 {sys.executable}。用 terrain.py check 看缺什么，"
+                         f"在虚拟环境里运行 pip install {package}，步骤见 {SETUP}。{exc}") from exc
 
 
 def check():
-    report = {"python": sys.version.split()[0], "executable": sys.executable}
-    for name in ("numpy", "rasterio", "PIL", "osmium", "pyarrow", "cv2"):
+    import horizon
+    report, missing = {"python": sys.version.split()[0], "executable": sys.executable}, {}
+    env = horizon.CACHE.parent/"env"
+    saved = next((p for p in (env/"bin"/"python", env/"Scripts"/"python.exe") if p.exists()), None)
+    if saved and Path(sys.prefix).resolve() != env.resolve():
+        report["saved_env"] = f"以前补齐过，先用 {saved} 再查一次"
+    for name in ("numpy", "rasterio", "PIL", "osmium", "pyarrow", "cv2", "rapidocr", "onnxruntime"):
         try:
             module = optional(name)
             report[name] = getattr(module, "__version__", None) or version(name)
         except PackageNotFoundError:
             report[name] = "可加载，版本未知"
         except ValueError as exc:
-            report[name] = str(exc)
+            report[name], missing[name] = f"无法加载。{exc.__cause__}", NEEDS[name]
     for name in ("ffmpeg", "exiftool", "lightpanda", "uv"):
         report[name] = shutil.which(name)
-    return report
+        if not report[name] and name in NEEDS:
+            missing[name] = NEEDS[name]
+    if "rapidocr" in missing and sys.platform == "darwin":
+        missing["rapidocr"] = "macOS 自带读字照常可用，只是竖排招牌多半读不出。要和 onnxruntime 一起装"
+    return dict(report, missing=missing)
 
 
 def cached_file(url, path, offline, timeout, limit_mb, validate):
@@ -320,7 +345,7 @@ def main():
     import horizon
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("check", help="离线列出解释器、可选库及本机工具状态，不安装")
+    sub.add_parser("check", help="离线列出解释器、可选库及本机工具状态，missing 写明缺了影响什么，不安装")
     p = sub.add_parser("sample", help="给一处或多处 WGS84 坐标，返回 DEM 高程，米")
     p.add_argument("--point", nargs=2, action="append", required=True, type=float, metavar=("LAT", "LON"))
     horizon.add_dem_args(p)

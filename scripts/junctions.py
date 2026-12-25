@@ -20,6 +20,7 @@ SIZES = {"major": 0, "medium": 1, "minor": 2, "lane": 3}
 RAILS = ("rail", "light_rail", "narrow_gauge", "tram", "preserved")
 SHAPES = {"tee": (90, 90, 180), "wye": (120, 120, 120), "cross": (90, 90, 90, 90), "offset-cross": None, "five": None,
           "roundabout": None, "level-crossing": None, "any": None}
+LINES = ("highway", "railway", "barrier", "waterway", "power", "aerialway", "route")  # A closed line with these is no area.
 FLOWS = ("any", "both", "in", "out", "dual", "oneway")
 
 
@@ -496,11 +497,28 @@ def score(j, q):
     return total, fails, best[2]
 
 
-def line_gap(point, kind, xy):
+def within(point, kind, xy):
+    """Is the point inside the closed outlines? Holes count as outside."""
+    if kind == "Polygon":
+        rings = xy
+    elif kind == "MultiPolygon":
+        rings = [r for part in xy for r in part]
+    else:
+        # overpass.py leaves areas as lines, and relations in pieces.
+        rings = layout.outlines({"building": "yes"}, {"type": kind, "coordinates": xy})[0]
+    x, y = point
+    return sum((a[1] > y) != (b[1] > y) and a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1]) > x
+               for r in rings for a, b in zip(r, r[1:])) % 2 == 1
+
+
+def line_gap(point, kind, xy, area=False):
+    """Metres to a feature. Nothing inside an area is away from it."""
     if kind == "Point":
         return geo.distance((point[1], point[0]), (xy[1], xy[0]))
-    lines = {"LineString": lambda: [xy], "MultiLineString": lambda: xy, "Polygon": lambda: xy[:1],
-             "MultiPolygon": lambda: [p[0] for p in xy]}.get(kind, list)()
+    if area and within(point, kind, xy):
+        return 0.
+    lines = {"LineString": lambda: [xy], "MultiLineString": lambda: xy, "Polygon": lambda: xy,
+             "MultiPolygon": lambda: [r for part in xy for r in part]}.get(kind, list)()
     return min((overpass.segment_distance(point, a, b) for line in lines for a, b in zip(line, line[1:])), default=math.inf)
 
 
@@ -602,7 +620,7 @@ def run(a):
         here = j["lon"], j["lat"]
         near = []
         for key, values, reach, text in q["near"]:
-            gaps_m = [(line_gap(here, kind, xy), tags) for tags, kind, xy in net.others
+            gaps_m = [(line_gap(here, kind, xy, key not in LINES or tags.get("area") == "yes"), tags) for tags, kind, xy in net.others
                       if key in tags and (values is None or str(tags[key]) in values)]
             d, tags = min(gaps_m, key=lambda g: g[0], default=(math.inf, {}))
             if d > reach:
@@ -611,8 +629,9 @@ def run(a):
             else:
                 near.append({"tag": text, "name": tags.get("name"), "distance_m": round(d, 1)})
                 total += .3*d/reach
+        reach = max(.003, a.second[1]/layout.M*1.01 if a.second else 0)
         others = sorted((geo.distance((j["lat"], j["lon"]), (o["lat"], o["lon"])), i) for i, o in enumerate(junctions)
-                        if o is not j and i not in j.get("parts", ()) and abs(o["lat"]-j["lat"]) < .003)
+                        if o is not j and i not in j.get("parts", ()) and abs(o["lat"]-j["lat"]) < reach)
         others = [v for v in others if v[0] > .5]
         second = None
         if others:

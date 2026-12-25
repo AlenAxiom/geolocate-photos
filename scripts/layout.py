@@ -7,6 +7,7 @@ import io
 import json
 import math
 import os
+import re
 import sys
 import tempfile
 import time
@@ -82,35 +83,69 @@ def from_wkb(np, column, heights):
 
 def tall(tags):
     for key, unit in (("height", 1), ("building:levels", 3)):
+        # 12, 12.5 m, 100 ft or 40'6", as in the OSM documentation.
+        m = re.match(r"([\d.]+)(?=$|\s|m\b|ft\b|feet\b|')\s*(ft\b|feet\b|')?\s*(?:([\d.]+)\s*(?:\"|''))?", str(tags.get(key, "")).strip().lower())
         try:
-            return float(str(tags.get(key, "")).split()[0])*unit
-        except (ValueError, IndexError):
+            value = float(m[1])
+            if m[2]:
+                value = (value+float(m[3] or 0)/12)*.3048
+            return value*unit
+        except (ValueError, TypeError):
             pass
     return 0.
 
 
-def from_geojson(np, path):
+def outlines(tags, geometry):
+    """Closed outer rings of one feature, and how many of its pieces do not close.
+
+    A building relation keeps its outline in the pieces it was drawn in. They are joined here
+    where they share an end point. Other features, such as shores, are taken as they are."""
+    kind, xy = geometry.get("type"), geometry.get("coordinates")
+    lines = {"Polygon": lambda: xy[:1], "MultiPolygon": lambda: [p[0] for p in xy],
+             "LineString": lambda: [xy], "MultiLineString": lambda: xy}.get(kind, list)()
+    lines = [[p[:2] for p in line] for line in lines if line]
+    rings, loose = [v for v in lines if v[0] == v[-1]], [v for v in lines if v[0] != v[-1]]
+    torn = []
+    if "building" in tags or "building:part" in tags:
+        while loose:
+            line = loose.pop()
+            while line[0] != line[-1]:
+                k = next((k for k, v in enumerate(loose) if line[-1] in (v[0], v[-1])), None)
+                if k is None:
+                    torn.append(line)
+                    break
+                more = loose.pop(k)
+                line = line+(more if more[0] == line[-1] else more[::-1])[1:]
+            else:
+                rings.append(line)
+    return [r for r in rings if len(r) >= 4], torn
+
+
+def from_geojson(np, path, torn=None):
     data = json.loads(path.read_text(encoding="utf-8-sig"))
     if data.get("type") != "FeatureCollection":
         raise ValueError(f"{path.name} 需要 GeoJSON FeatureCollection，Overpass 结果先用 overpass.py 转换")
     items = [(f.get("properties") or {}, f["geometry"]) for f in data["features"] if f.get("geometry")]
     if any("building" in tags for tags, _ in items):
         items = [(tags, g) for tags, g in items if "building" in tags]
-    out = []
+    out, broken = [], 0
     for tags, g in items:
-        kind, xy = g["type"], g["coordinates"]
-        rings = {"Polygon": lambda: xy[:1], "MultiPolygon": lambda: [p[0] for p in xy],
-                 "LineString": lambda: [xy], "MultiLineString": lambda: xy}.get(kind, list)()
+        rings, loose = outlines(tags, g)
+        broken += bool(loose)
         for ring in rings:
-            if len(ring) >= 4 and ring[0][:2] == ring[-1][:2]:
-                lon, lat = np.array([p[:2] for p in ring], dtype=float).T
-                box = rectangles(np, lat[None], lon[None])
-                box[:, 5] = tall(tags)
-                out.append(box)
+            lon, lat = np.array(ring, dtype=float).T
+            box = rectangles(np, lat[None], lon[None])
+            box[:, 5] = tall(tags)
+            out.append(box)
+    if broken:
+        print(f"{path.name} 有 {broken} 栋建筑的外环断开、接不上，没有读入", file=sys.stderr)
+        if torn is not None:
+            torn.append(broken)
     return np.concatenate(out) if out else np.zeros((0, len(COLUMNS)))
 
 
-def load(np, paths):
+def load(np, paths, torn=None):
+    """All outlines as rectangles. The numbers of buildings left out because of a gap go to torn."""
     parts = []
     for path in paths:
         if path.suffix.lower() == ".npz":
@@ -119,7 +154,7 @@ def load(np, paths):
                     raise ValueError(f"{path.name} 不是 layout.py fetch 的输出")
                 parts.append(data["buildings"])
         else:
-            parts.append(from_geojson(np, path))
+            parts.append(from_geojson(np, path, torn))
     rows = np.concatenate(parts)
     if not len(rows):
         raise ValueError("没有读到建筑轮廓。数据漏绘也会这样，不能据此排除地点")
@@ -641,7 +676,8 @@ def search(a):
     if a.out and a.out.exists():
         raise ValueError(f"输出文件已存在 {a.out}")
     items, clear = template(a.template)
-    rows = load(np, a.buildings)
+    torn = []
+    rows = load(np, a.buildings, torn)
     total = len(rows)
     rows = rows[(rows[:, 2] >= a.length[0]) & (rows[:, 2] <= a.length[1])
                 & (rows[:, 3] >= a.depth[0]) & (rows[:, 3] <= a.depth[1])
@@ -702,6 +738,9 @@ def search(a):
     result = {"buildings": total, "used": len(rows), "seconds": round(time.time()-began, 1),
               "template": [dict(zip(("name", "x", "y", "side"), i)) for i in items],
               "results": best, "note": "分数越低越像，只用来排先后。漏绘的院落不会出现，逐个看卫星图再定。"}
+    if torn:
+        result["broken_outlines"] = sum(torn)
+        result["note"] += f"另有 {sum(torn)} 栋的外环断开、接不上，没有参加比对。"
     if a.out:
         save(a.out, lambda f: f.write(json.dumps(result, ensure_ascii=False, indent=1).encode()))
         for r in best[:10]:

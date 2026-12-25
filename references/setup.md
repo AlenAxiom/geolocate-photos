@@ -1,13 +1,13 @@
 # 环境与图片处理
 
-需要 Python 3.9 以上，脚本多数只用标准库，默认输出 JSON。`python3 scripts/terrain.py check` 离线列出当前解释器缺什么。
+需要 Python 3.9 以上，脚本多数只用标准库，默认输出 JSON。`python3 scripts/terrain.py check` 离线列出当前解释器缺什么，`missing` 写明各影响哪些功能。
 
 | 可选依赖 | 用在哪里 |
 |---|---|
-| NumPy | 必需：[landmarks.py](landmarks.md)、[layout.py](layout.md)、[pose.py](camera.md#远近景联合解算--posepy)、[多层山脊](ridges.md#远近几层山脊一起比)、[interval.py](interval.md)、[satrank.py](satrank.md)、[stars.py](stars.md) 自动认星和并行。其他山形比对和 `towers.py` 有它更快 |
+| NumPy | 必需：[landmarks.py](landmarks.md)、[layout.py](layout.md)、[pose.py](camera.md#远近景联合解算--posepy)、[多层山脊](ridges.md#远近几层山脊一起比)、[interval.py](interval.md)、[satrank.py](satrank.md)、[stars.py](stars.md) 自动认星、[inview.py](inview.md) 的建筑遮挡和并行。其他山形比对和 `towers.py` 有它更快 |
 | Rasterio，连同 NumPy | Copernicus 高程、GeoTIFF、分类水体、Sentinel-2 切片和植被指数 |
 | Pillow | PNG 拼图、识图缩略图拼页、小区候选拼图。连同 NumPy 可从照片里找星点和成排的柱子。[proof.py](proof.md)、[satrank.py](satrank.md) 必需 |
-| RapidOCR 和 onnxruntime | [readtext.py](readtext.md) 读竖排招牌和街景更好，macOS 不装也能读。连同依赖下载约 90 MB，韩文另下约 13 MB |
+| RapidOCR 和 onnxruntime | [readtext.py](readtext.md) 读字。macOS 自带读字，装了会两个一起用，竖排招牌和街景更好。两个库要一起装，单独下载连同依赖约 90 MB，韩文另下约 13 MB |
 | PyArrow，连同 NumPy | `layout.py fetch` 取建筑轮廓 |
 | opencv-python-headless，连同 NumPy | [streetview.py](streetview.md) 取图、裁全景和比对。拼页另需 Pillow。列点和生成链接不用装 |
 | osmium 4 以上 | 读 `.osm.pbf` 离线包 |
@@ -20,17 +20,28 @@
 
 按 [SKILL.md](../SKILL.md#开始前问一次) 里用户的选择办。
 
-- **全部补齐**　Python 库装进新建的独立目录，不改动系统 Python。之后用 `"$GEO_ENV/bin/python"` 代替示例里的 `python3`，Windows 上是 `Scripts\python.exe`。
+- **全部补齐**　Python 库约 160 MB，Lightpanda 约 90 MB，按 macOS 的安装包算。不含 1.5 GB 的 SigLIP 2 模型，那个另问。库装进固定的缓存目录，不改动系统 Python，以后的任务接着用，已装好的不会重下。之后用这个环境里的 `python` 代替示例里的 `python3`。Python 升级后打不开了，就删掉这个目录重建。
 
   ```sh
-  GEO_ENV="$(mktemp -d)/env"
-  python3 -m venv "$GEO_ENV"
-  "$GEO_ENV/bin/python" -m pip install numpy rasterio pillow pyarrow 'osmium>=4' opencv-python-headless
+  GEO_ENV="${XDG_CACHE_HOME:-$HOME/.cache}/geolocate-photos/env"
+  [ -x "$GEO_ENV/bin/python" ] || python3 -m venv "$GEO_ENV"
+  "$GEO_ENV/bin/python" -m pip install numpy rasterio pillow pyarrow 'osmium>=4' opencv-python-headless rapidocr onnxruntime
   "$GEO_ENV/bin/python" scripts/terrain.py check
   ```
 
+  Windows 在 PowerShell 里运行：
+
+  ```powershell
+  $GeoPy = "$HOME\.cache\geolocate-photos\env\Scripts\python.exe"
+  if (-not (Test-Path $GeoPy)) { py -3 -m venv "$HOME\.cache\geolocate-photos\env" }
+  & $GeoPy -m pip install numpy rasterio pillow pyarrow 'osmium>=4' opencv-python-headless rapidocr onnxruntime
+  & $GeoPy scripts\terrain.py check
+  ```
+
+  macOS 上只读清楚的横排字，可以去掉最后两个库，少下约 55 MB。
+
   其余几项会装到系统里，需要管理员权限时先告诉用户。macOS 用 `brew install ffmpeg exiftool lightpanda-io/browser/lightpanda`，Debian 或 Ubuntu 用 `sudo apt install ffmpeg libimage-exiftool-perl`，Lightpanda 在 Linux 按[官方说明](https://lightpanda.io/docs/open-source/installation)，Windows 走 WSL2。
-- **仅必要**　用到时再装，安装那行只留用得上的包，并说明装了什么。临时跑一次也可以用 `uv run --no-project --with numpy --with rasterio --with pillow python scripts/terrain.py check`，把末尾换成要用的脚本。可选库对 Python 版本的要求可能更高。
+- **仅必要**　用到时再装进同一个环境，安装那行只留用得上的包，并说明装了什么。大约 PyArrow 40 MB，OpenCV 26 MB，Rasterio 24 MB，NumPy 6 MB，Pillow 5 MB，osmium 1 MB。临时跑一次也可以用 `uv run --no-project --with numpy --with rasterio --with pillow python scripts/terrain.py check`，把末尾换成要用的脚本。可选库对 Python 版本的要求可能更高。
 - **不补齐**　不运行安装命令，也不用 `uv run --with`，它同样会下载依赖。说明因此受限的功能。
 
 ## 原图元数据 · exif.py

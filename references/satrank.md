@@ -8,7 +8,7 @@
 
 ## 用法
 
-需 NumPy 和 Pillow，GeoTIFF 另需 Rasterio。从 Skill 目录运行，先加 `--dry-run` 看格子数、流量和耗时：
+需 NumPy 和 Pillow，GeoTIFF 另需 Rasterio。先加 `--dry-run` 看格子数、流量和耗时：
 
 ```sh
 python3 scripts/satrank.py rank --source usgs --bbox 40.76 -96.72 40.81 -96.63 --target-m 180 \

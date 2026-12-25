@@ -168,11 +168,11 @@ ENGINES = {"rapidocr": Rapid, "vision": Vision, "both": Both}
 
 def engine(name, langs, download):
     system = sys.platform == "darwin" and bool(shutil.which("osascript"))
-    rapid = importlib.util.find_spec("rapidocr") is not None
+    rapid = all(importlib.util.find_spec(v) for v in ("rapidocr", "onnxruntime"))
     if name == "auto":
         if not (system or rapid):
-            raise ValueError("没有可用的文字识别。可在虚拟环境运行 python3 -m pip install rapidocr onnxruntime，"
-                             "连同依赖约 90 MB，模型随包安装，国内镜像可用")
+            raise ValueError("没有可用的文字识别。在虚拟环境里装 rapidocr 和 onnxruntime，两个都要，"
+                             "连同依赖约 90 MB，模型随包安装，步骤见 references/setup.md")
         name = "both" if system and rapid else "vision" if system else "rapidocr"
         if name == "rapidocr" and not (download or korean_model()):
             langs = [v for v in langs if v != "ko"] or langs

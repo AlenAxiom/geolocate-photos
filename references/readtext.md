@@ -9,14 +9,14 @@ python3 scripts/readtext.py 照片.jpg --format text
 python3 scripts/readtext.py 照片.jpg --lang zh en --box 1200 300 800 600 --zoom 3 --mirror
 ```
 
-第一条读中日英韩四种文字。第二条只读一块区域，放大 3 倍，并把画面左右翻转再读一遍，看照片是不是镜像。`box` 是原图像素的 X Y 宽 高，可以直接交给 [prepare.py](evidence.md) 的 `--crop` 裁出来看。
+第一条读中日英韩四种文字，法文、德文这类拉丁字母也认。第二条只读一块区域，放大 3 倍，并把画面左右翻转再读一遍，看照片是不是镜像。`box` 是原图像素的 X Y 宽 高，可以直接交给 [prepare.py](setup.md#局部与镜像--preparepy) 的 `--crop` 裁出来看。
 
 ## 用什么来读
 
 | 方式 | 说明 |
 |---|---|
-| macOS 自带 | 什么都不用装，几秒读完。清楚的横排字很准，竖排招牌多半读不出 |
-| RapidOCR | `python3 -m pip install rapidocr onnxruntime`，各系统可用，连同依赖下载约 90 MB，其中模型随包装好。竖排和街景明显更好，也更慢，错字更多 |
+| macOS 自带 | 什么都不用装，几秒读完。其他系统没有。清楚的横排字很准，竖排招牌多半读不出 |
+| RapidOCR | 各系统可用，装 `rapidocr` 和 `onnxruntime`，做法见[补齐环境](setup.md#补齐环境)。连同依赖下载约 90 MB，模型随包装好。竖排和街景明显更好，也更慢，错字更多 |
 
 两样都有时默认一起读，`--engine` 可以只选一样。RapidOCR 读韩文要另加一次 `--download-korean`，从国内的 ModelScope 下载约 13 MB。
 
@@ -28,7 +28,7 @@ python3 scripts/readtext.py 照片.jpg --lang zh en --box 1200 300 800 600 --zoo
 
 ## 要当心
 
-- 没读出来不等于没有字。虚焦、反光、艺术字、手写和斜得厉害的字常常漏掉。
+- **没读到不等于没有字。** 俄文、泰文、阿拉伯文这类不认，多半整行没有，也不提示，偶尔认成一串没意义的拉丁字母，要自己裁图看。虚焦、反光、艺术字、手写和斜得厉害的字常常漏掉。
 - 窗格、栏杆、树叶有时会被读成字，招牌越密误读越多。
 - 镜像判断靠比较两边读出多少字，字太少时判断不了。RapidOCR 连反着的字也能读出一部分，在 macOS 上加 `--engine vision` 分得更清楚。
 - 很大的图块数多，可用 `--box` 只读一部分，确定没有韩文时用 `--lang zh ja en` 会快一些。

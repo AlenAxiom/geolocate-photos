@@ -9,6 +9,7 @@ import json
 import math as m
 import os
 import re
+import sys
 import tempfile
 import time
 import urllib.error
@@ -359,7 +360,7 @@ def cv():
     try:
         return import_module("cv2")
     except (ImportError, OSError) as exc:
-        raise ValueError("无法加载 cv2，可在虚拟环境运行 python3 -m pip install opencv-python-headless。"
+        raise ValueError(f"无法加载 cv2，当前解释器是 {sys.executable}。在虚拟环境里装 opencv-python-headless，步骤见 references/setup.md。"
                          f"列点和生成链接不需要它。{exc}") from exc
 
 

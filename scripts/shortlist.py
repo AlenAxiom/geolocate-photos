@@ -160,12 +160,32 @@ def records(data):
     raise ValueError("没找到地点列表。可读 GeoJSON、带 lat,lon 的 JSON，或本技能脚本的 JSON 输出")
 
 
+def trust(meta, row, tags, first):
+    """What a tool says about its own answer: (error in metres or None, why the place is still open or None)."""
+    own, whole = (d.get("uncertainty") if isinstance(d.get("uncertainty"), dict) else {} for d in (row, meta))
+    extent = row["range"] if isinstance(row.get("range"), dict) else {}
+    error = next((v for v in (tags.get("error_m"), extent.get("radius_m"), tags.get("radius_m")) if v), None)
+    if own.get("angular_radius90_deg"):  # stars.py
+        error = math.radians(own["angular_radius90_deg"])*geo.R
+    elif first and "camera" in meta and whole.get("position_major_m"):  # pose.py gives one standard deviation.
+        error = 2*whole["position_major_m"]
+    error = round(error, 1) if isinstance(error, (int, float)) and 0 < error < math.inf else None
+    why = [tags["unsettled"]] if tags.get("unsettled") else []
+    if tags.get("fixed") is False:  # interval.py
+        why += meta.get("need") or ["这只是可能位置中的一个例子"]
+    elif meta.get("resolved") is False and "solutions" in meta:
+        why.append(f"有 {len(meta['solutions'])} 组解都说得通")
+    if "solutions" in meta and meta.get("status") in ("ambiguous", "inconsistent"):
+        why.append("存在多解" if meta["status"] == "ambiguous" else "观测互相矛盾，不宜采用")
+    return error, "；".join(map(str, why)) or None
+
+
 def places(path):
-    """Yield (name, geometry or None, source id, attribution, numbers worth keeping), or None for a row without a place."""
+    """Yield (name, geometry or None, source id, attribution, numbers worth keeping, error, doubt), or None for a row without a place."""
     if path.suffix.lower() == ".csv":
         for p in sites.csv_sites(path):
             extra = {} if p.look_deg is None else {"heading_deg": p.look_deg}
-            yield p.name or p.source_id, geometry("Point", [p.lon, p.lat]), p.source_id, "", extra
+            yield p.name or p.source_id, geometry("Point", [p.lon, p.lat]), p.source_id, "", extra, None, None
         return
     data = json.loads(path.read_text(encoding="utf-8-sig"))
     meta = data if isinstance(data, dict) else {}
@@ -193,7 +213,7 @@ def places(path):
                    row.get("id", i))
         name = tags.get("name") or tags.get("place") or tags.get("ref") or f"{path.stem} 第 {i} 项"
         extra = {k: tags[k] for k in KEEP if isinstance(tags.get(k), (int, float)) and not isinstance(tags[k], bool)}
-        yield str(name), shape, str(key), str(credit), extra
+        yield str(name), shape, str(key), str(credit), extra, *trust(meta, row, tags, i == 1)
 
 
 # Changing the record.
@@ -366,7 +386,7 @@ def scored(book):
         shape = c["geometry"] or {}
         lon, lat = shape["coordinates"] if shape.get("type") == "Point" else (None, None)
         out.append({"id": key, "name": c["name"], "level": c["level"], "path": path[::-1], "lat": lat, "lon": lon,
-                    "error_m": c.get("error_m"), "score": sum(r["points"] for r in evidence),
+                    "error_m": c.get("error_m"), "unsettled": c.get("unsettled"), "score": sum(r["points"] for r in evidence),
                     "without_inferred": sum(r["points"] for r in evidence if r["kind"] != "inferred"),
                     "evidence": evidence, "unclear": [r["id"] for r in rows if r["side"] == "unclear"],
                     "excluded": next((gone[p] for p in path if p in gone), None)})
@@ -421,6 +441,8 @@ def rank(book, parent=None, top=5):
         late = [r for r in front[1:] if r["could_reach"] > lead["score"]-GAP and r["id"] not in tied]
         if first and len({e["source"] for e in lead["evidence"] if e["points"] > 0 and e["kind"] != "inferred"}) < 2:
             notes.append("首选目前只靠一个来源")
+        if first and lead["unsettled"]:
+            notes.append("首选的坐标本身还没定下来，只是一个例子")
         if first and late:
             notes.append("、".join(r["name"] for r in late)+"还有线索没对照过，分差可能只是没查")
         following = todo(book, front, tied)
@@ -514,7 +536,7 @@ def where(r):
     if r["lat"] is None:
         return "没有坐标"
     size = f"误差约 {r['error_m']:g} 米" if r["error_m"] else "未给误差"
-    return f"{r['lat']:.6f}, {r['lon']:.6f}（纬度在前，WGS84，{size}）"
+    return f"{r['lat']:.6f}, {r['lon']:.6f}（纬度在前，WGS84，{'位置未定，' if r['unsettled'] else ''}{size}）"
 
 
 def full_name(book, r):
@@ -531,6 +553,8 @@ def answer(book, result):
     for r in rows[:1 if first else 0]+[r for r in rows if r["id"] != first][:4]:
         title = "首选" if r["id"] == first else "并列" if r["id"] in result["tied"] else "备选"
         out.append(f"**{title}：{full_name(book, r)}**　{where(r)}，{r['score']} 分")
+        if r["unsettled"]:
+            out.append(f"- 位置未定：{r['unsettled']}")
         if reasons(r, 1):
             out.append(f"- 支持：{reasons(r, 1)}")
         if reasons(r, -1):
@@ -574,7 +598,7 @@ def export(book, fmt, parent=None):
                      "inside": full_name(book, dict(r, path=r["path"][:-1])),
                      "status": "已排除" if gone else "首选" if key == result["preferred"] else
                      "并列" if key in result["tied"] else "备选" if key in ranks else "上级区域" if key in result["areas"] else "未列入",
-                     "lat": r["lat"], "lon": r["lon"], "error_m": r["error_m"], "score": r["score"],
+                     "lat": r["lat"], "lon": r["lon"], "error_m": r["error_m"], "unsettled": r["unsettled"], "score": r["score"],
                      "without_inferred": r["without_inferred"],
                      "evidence": "；".join(f"{e['points']:+d} {e['text']}（{e['ref']}）" for e in r["evidence"]),
                      "excluded_why": gone["why"] if gone else ""})
@@ -661,10 +685,10 @@ def change(book, a, folder, ref):
             if row is None:
                 skipped += 1
                 continue
-            name, shape, source_id, credit, extra = row
+            name, shape, source_id, credit, extra, error, open_ = row
             ids.append(f"{prefix}-{i}")
-            add(book, ids[-1], name, shape, a.parent, a.level, None, reference(a.file, folder), a.replace,
-                source_id=source_id, attribution=credit, from_tool=extra)
+            add(book, ids[-1], name, shape, a.parent, a.level, error, reference(a.file, folder), a.replace,
+                source_id=source_id, attribution=credit, from_tool=extra, **({"unsettled": open_} if open_ else {}))
         if not ids:
             raise ValueError("文件里没有可用的地点")
         return {"added": len(ids), "ids": ids if len(ids) <= 20 else [*ids[:3], "…", ids[-1]],
@@ -733,7 +757,7 @@ def main():
     kinds = "seen 画面或影像里直接看到，read 从文字或网页读到，computed 算出来，inferred 推断"
     box = dict(type=float, nargs=4, metavar=("S", "W", "N", "E"))
     q = command("add", "手工加一个候选，点、区域或只有名字都行")
-    q.add_argument("id", help="自己起的短编号，如 A、磁山")
+    q.add_argument("id", help="自己起的短编号，如 A、甲镇")
     q.add_argument("--name", help="默认同编号")
     spot = q.add_mutually_exclusive_group()
     spot.add_argument("--at", type=float, nargs=2, metavar=("LAT", "LON"))

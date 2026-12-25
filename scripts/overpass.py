@@ -48,7 +48,7 @@ def fallback(endpoint):
     return f"亚洲范围可加 --endpoint {ASIA_URL} 改用备用实例。"
 
 
-def fetch(query, endpoint, method, timeout, limit):
+def fetch(query, endpoint, method, timeout, limit, hint="也可用 --dry-run 导出查询或 --input 离线转换"):
     url = urllib.parse.urlsplit(endpoint)
     if url.scheme not in ("http", "https") or not url.netloc or url.fragment:
         raise ValueError("--endpoint 应是完整的 HTTP(S) interpreter 地址")
@@ -72,7 +72,7 @@ def fetch(query, endpoint, method, timeout, limit):
         switch = "" if e.code == 400 else fallback(endpoint)
         raise ValueError(f"Overpass HTTP {e.code}，{advice}。{switch}{reason}") from e
     except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
-        raise ValueError(f"无法连接 Overpass ({url.hostname})，{e}。{fallback(endpoint)}也可用 --dry-run 导出查询或 --input 离线转换") from e
+        raise ValueError(f"无法连接 Overpass ({url.hostname})，{e}。{fallback(endpoint)}{hint}") from e
 
 
 def decode(raw, limit):

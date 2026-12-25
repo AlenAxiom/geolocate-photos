@@ -7,8 +7,8 @@
 先造一张灰色的假照片，再画图，全程不联网。
 
 ```sh
-python3 -c "from PIL import Image; Image.new('RGB',(1500,1000),'#b8c4cc').save('/tmp/demo-photo.jpg')"
-python3 scripts/proof.py /tmp/demo-photo.jpg -o /tmp/demo-proof.png \
+python3 -c "from PIL import Image; Image.new('RGB',(1500,1000),'#b8c4cc').save('demo-photo.jpg')"
+python3 scripts/proof.py demo-photo.jpg -o demo-proof.png \
   --camera 35.36 138.73 --error-m 120 --heading 50 --fov 60 \
   --landmark 1 35.3673 138.7343 水塔 --pin 1 154 400 --hide 700 800 120 60
 ```

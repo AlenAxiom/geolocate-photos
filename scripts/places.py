@@ -76,7 +76,8 @@ class Web:
         def load():
             for wait in (5, 10, None):      # The public servers ask busy clients to back off.
                 try:
-                    return overpass.fetch(query, self.endpoint, "auto", self.timeout, self.limit)
+                    return overpass.fetch(query, self.endpoint, "auto", self.timeout, self.limit,
+                                          "也可用 links 生成网页地图的搜索链接")
                 except ValueError as exc:
                     if "HTTP 429" not in str(exc) or wait is None:
                         raise
@@ -396,14 +397,18 @@ def keyed_rows(source, data):
 
 
 def keyed_places(source, names, inside, match, limit, web):
-    key, size, out = key_for(source), {"gaode": 25, "baidu": 20, "tianditu": 50}[source], {}
+    """Rows, and the names whose last page was still full."""
+    key, size, out, more = key_for(source), {"gaode": 25, "baidu": 20, "tianditu": 50}[source], {}, []
     for name in names:
         for page in range(max(1, -(-limit//size))):
-            got = keyed_rows(source, web.get(keyed_url(source, name, inside, key, page), SOURCES[source][0], key))
+            data = web.get(keyed_url(source, name, inside, key, page), SOURCES[source][0], key)
+            got = keyed_rows(source, data)
             out.update((r["source_id"], r) for r in got if match != "exact" or r["name"] == name)
-            if len(got) < size:
+            if not got or len(data.get("results" if source == "baidu" else "pois") or []) < size:
                 break
-    return list(out.values())
+        else:
+            more.append(name)
+    return list(out.values()), more
 
 
 # Nominatim, only at an address the user names --------------------------------
@@ -488,13 +493,19 @@ def find(a, web):
         urls = [nominatim_url(a.nominatim, n, a.inside, box) for n in names]
         if a.dry_run:
             return {"requests": urls}
-        rows = nominatim_places([p for u in urls for p in web.get(u, "Nominatim")])
+        got = [web.get(u, "Nominatim") for u in urls]
+        rows = nominatim_places([p for part in got for p in part])
+        more = [n for n, part in zip(names, got) if len(part) >= 40]
+        if more:
+            notes.append(f"“{'”“'.join(more)}”取满了 40 个，这是一次的上限，后面可能还有，请缩小范围")
         if match == "exact":
             rows = [r for r in rows if r["name"] in names]
     else:
         if a.dry_run:
             return {"requests": [keyed_url(a.source, n, a.inside, "***", 0) for n in names]}
-        rows = keyed_places(a.source, names, a.inside, match, a.limit, web)
+        rows, more = keyed_places(a.source, names, a.inside, match, a.limit, web)
+        if more:
+            notes.append(f"“{'”“'.join(more)}”取到最后一页仍是满的，后面可能还有。可加大 --limit（最多 400）或缩小范围")
     kept = rows[:a.limit]
     if len(rows) > len(kept):
         notes.append(f"另有 {len(rows)-len(kept)} 个没列出，可加大 --limit 或缩小范围")

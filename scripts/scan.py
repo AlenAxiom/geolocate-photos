@@ -472,6 +472,11 @@ def output(args, results, points, fovs, angles, summary):
         summary["layers"] = layers
         for point, seen in zip(report["best_points"], main["points"]):
             point.update({k: seen[k] for k in ("predicted_y", "residual_px", "distance_m")})
+        for v in layers:
+            v["relief_px"] = round(horizon.relief([(p["x"], p["y"]) for p in v["points"]], args.width, args.max_tilt), 4)
+        flat = [v["name"] for v in layers if horizon.level_like(v["rmse_px"], v["relief_px"], args.width)]
+        if flat:
+            report["warnings"].append(f"首位的 {'、'.join(flat)} 起伏太小或误差太大，单看形状和一条平线差不多，对分辨地点帮助不大")
         loose = [v["name"] for v in layers if v["rmse_px"] > 3*max(fit["rmse_px"], args.pixel_error)]
         if loose:
             report["warnings"].append(f"首位的 {'、'.join(loose)} 对得明显比主山脊差。近处山形受树高和机位影响大，"

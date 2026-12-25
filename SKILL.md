@@ -2,7 +2,7 @@
 name: geolocate-photos
 description: 根据照片、截图、街景或视频帧推断拍摄地、拍摄方向与时间，核验候选位置。适用于“这是哪里”“找拍摄地”、图片迷踪、GeoOSINT、GeoGuessr 或图寻类问题，涵盖中国城景、山海旧照、道路桥梁、机窗航拍和星空。
 metadata:
-  version: "2.6.1"
+  version: "2.7.0"
 ---
 
 # 照片地理定位
@@ -40,7 +40,7 @@ metadata:
 | 知道东西从上面看长什么样，又只知道大概在哪一带 | [satrank.py](references/satrank.md)，把区域切格取卫星图，按描述或俯视参考图排先后。地图标过的先查 `overpass.py`。大陆没有可批量取的高清来源 |
 | 普通小区，看得见好几栋楼，并且已缩到几十座城镇以内 | [layout.py](references/layout.md)，把楼换算成俯视位置，在建筑数据里找摆法相同的院落 |
 | 看得清路口有几条岔路、夹角和大小路 | [junctions.py](references/junctions.md)，在路网里筛形状相符的路口，含错位十字、环岛、铁路平交 |
-| 有清楚的山脊 | [scan.py](references/ridges.md)，沿区域、路网、水岸批量比山形，可同时比远近好几层 |
+| 有清楚的山脊 | [scan.py](references/ridges.md)，沿区域、路网、水岸批量比山形，可同时比远近好几层，从高处俯看也行 |
 | 数得出几台风机、几根烟囱、几座水塔，或一排输电塔 | [landmarks.py 与 towers.py](references/landmarks.md)，用排列反查机位、朝向和焦距 |
 | 知道日期、钟点，看得见天色、影子、云雪 | [weather.py、sun.py 与历史云图](references/environment.md)，批量查各地当天的天气，另有潮位、植被和统计资料 |
 | 能看清星点 | [stars.py](references/stars.md)，离线认星。有竖线或地平线可估位置、核对候选。缺准确时间时只能估纬度 |

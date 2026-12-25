@@ -2,6 +2,7 @@
 """提取剪影，用 Terrarium、Copernicus 或本地 DEM 比较山脊。区域、沿线和岸边批量搜索见 scan.py。"""
 import argparse
 import csv
+import io
 import json
 import math as m
 import os
@@ -439,6 +440,112 @@ def overlay(path, width, fit, points, slope, label="AWS Terrain Tiles"):
         write('</g></svg>')
 
 
+def visible_ridges(np, dem, row, width, height, min_km, max_km, refraction):
+    """Photo x, y and distance in metres of every terrain edge in sight, for one row of the ranking."""
+    from terrain import Rays
+    focal, pitch = row["focal_px"], m.radians(row.get("pitch_deg", 0))
+    level = row["horizon_y"]-focal*m.tan(pitch)
+    u = np.arange(width)+.5-width/2
+    if pitch:
+        # Fits with a pitch refer to a level camera. Cover the photo's corners there, one ray per photo column or more.
+        ahead = focal*m.cos(pitch)-height/2*abs(m.sin(pitch))
+        if ahead <= 0:
+            raise ValueError("俯仰太大，画不了叠图")
+        edge = width/2*focal/ahead
+        u = np.linspace(-edge, edge, m.ceil(2*edge*(focal*m.cos(pitch)+height/2*abs(m.sin(pitch)))/focal))
+    # Finer than the search, since a single camera is cheap and a missed crest shifts the line.
+    distances = [min_km*1000]
+    while distances[-1] < max_km*1000:
+        distances.append(min(max_km*1000, distances[-1]+max(10, .002*distances[-1])))
+    rays = Rays(row["heading_deg"]+np.degrees(np.arctan(u/focal)), distances, refraction)
+    d, scale, start, parts = rays.d, np.hypot(focal, u), 0, []
+    for vertical, horizontal, _ in rays.heights(dem, (row["lat"], row["lon"])):
+        slopes = (vertical-row["elevation_m"])/horizontal
+        k = np.arange(start, start+len(slopes))
+        start += len(slopes)
+        below = (np.maximum.accumulate(slopes, axis=1)-slopes)*scale[k, None]
+        seen = np.flatnonzero(below.ravel() == 0)
+        i, j = seen//len(d), seen % len(d)
+        # An edge has enough hidden ground right behind it. The last ground in sight is the skyline.
+        hidden = np.maximum.reduceat(below.ravel(), seen)
+        last = np.append(i[1:] != i[:-1], True)
+        keep = (j > 0) & ((hidden > .0015*width) | last)
+        i, j = i[keep], j[keep]
+        parts.append((u[k[i]], level+row["horizon_slope"]*u[k[i]]-scale[k[i]]*slopes[i, j], d[j]))
+    x, y, d = (np.concatenate(v) for v in zip(*parts))
+    if pitch:
+        v = y-height/2
+        depth = focal*m.cos(pitch)-v*m.sin(pitch)
+        y = height/2+focal*(focal*m.sin(pitch)+v*m.cos(pitch))/depth
+        x = x*(focal*m.cos(pitch)+(y-height/2)*m.sin(pitch))/focal
+    x = x+width/2
+    keep = (x >= 0) & (x < width) & (y >= 0) & (y < height)
+    return x[keep], y[keep], d[keep]
+
+
+def overlay_photo(args, points):
+    """The upright photo and its scale relative to --width, checked before any long computation."""
+    from proof import opened
+    from terrain import optional
+    optional("numpy")
+    source, target = map(Path, args.overlay)
+    if target.suffix.lower() not in (".jpg", ".jpeg"):
+        raise ValueError("--overlay 第二项是要新建的 JPG，文件名以 .jpg 结尾")
+    if target.exists() or target.is_symlink():
+        raise ValueError("--overlay 的输出已存在，请另选文件名")
+    if args.overlay_rank < 1:
+        raise ValueError("--overlay-rank 从 1 开始")
+    photo = opened(optional("PIL.Image"), source)
+    scale, height = photo.width/args.width, getattr(args, "height", None)
+    size = f"--overlay 的照片转正后是 {photo.width}×{photo.height}"
+    if height and abs(photo.height-height*scale) > max(2, .01*photo.height):
+        raise ValueError(f"{size}，和 --width {args.width} --height {height} 比例不同，可能裁切或旋转过")
+    if max(y for _, y in points)*scale > photo.height:
+        raise ValueError(f"{size}，按 --width {args.width} 换算后有山脊点落在图外，请用量点时的那张照片")
+    return photo, scale
+
+
+def draw_overlay(args, dem, row, points=((0, 0),)):
+    """Ridges of one ranked camera over a copy of the photo, warm for near and cool for far."""
+    from terrain import optional
+    np, image, draw, font = (optional(n) for n in ("numpy", "PIL.Image", "PIL.ImageDraw", "PIL.ImageFont"))
+    photo, scale = overlay_photo(args, points)
+    width, height = photo.size
+    row = dict(row, focal_px=row["focal_px"]*scale, horizon_y=row["horizon_y"]*scale)
+    x, y, d = visible_ridges(np, dem, row, width, height, args.min_km, args.max_km, args.refraction)
+    if not len(x):
+        raise ValueError("这个机位和朝向下，画面里没有地形棱线")
+    colors = np.array([(255, 50, 40), (255, 165, 0), (70, 225, 60), (0, 225, 225), (80, 120, 255), (215, 70, 255)], dtype=np.uint8)
+    limits = np.geomspace(d.min(), d.max()*1.0001, len(colors)+1)
+    band = np.clip(np.searchsorted(limits, d, side="right")-1, 0, len(colors)-1)
+    pixels, reach = np.array(photo), max(1, round(width/2500))
+    for a in range(-reach, reach+1):
+        for b in range(-reach, reach+1):
+            r, c = y.astype(int)+a, x.astype(int)+b
+            inside = (r >= 0) & (r < height) & (c >= 0) & (c < width)
+            pixels[r[inside], c[inside]] = colors[band[inside]]
+    # The legend goes under the photo, which keeps its own pixel coordinates.
+    foot = max(16, width//45)
+    page = image.new("RGB", (width, height+foot), "white")
+    page.paste(image.fromarray(pixels), (0, 0))
+    pen = draw.Draw(page)
+    try:
+        letters = font.load_default(foot*.6)
+    except TypeError:  # Pillow before 10.1 has one size.
+        letters = font.load_default()
+    labels = [f"#{args.overlay_rank}  {row['heading_deg'] % 360:.1f} deg", *(f"{a/1000:.3g}-{b/1000:.3g} km" for a, b in zip(limits, limits[1:]))]
+    for n, text in enumerate(labels):
+        left = width*n/len(labels)
+        if n:
+            pen.rectangle((left, height+foot*.25, left+foot*.5, height+foot*.75), fill=tuple(map(int, colors[n-1])))
+        pen.text((left+foot*.7, height+foot*.15), text, fill="black", font=letters)
+    # Nothing of the source file but its pixels is written.
+    data = io.BytesIO()
+    page.save(data, "JPEG", quality=92, subsampling=0)
+    with Path(args.overlay[1]).open("xb") as out:
+        out.write(data.getvalue())
+
+
 def fit_inputs(args):
     points = observation(args)
     headings, fovs = search_grid(args.heading, True), search_grid(args.fov, False)
@@ -446,6 +553,8 @@ def fit_inputs(args):
         raise ValueError("--max-tilt 须在 0–15 度之间")
     if args.svg and (args.svg.exists() or args.svg.is_symlink()):
         raise ValueError("SVG 已存在，请另选文件名")
+    if args.overlay:
+        overlay_photo(args, points)
     angles = angular_grid(headings, fovs, args.step)
     return points, headings, fovs, angles
 
@@ -454,6 +563,8 @@ def match(args, terrain, distances):
     points, headings, fovs, angles = fit_inputs(args)
     sites = [geo.point(*site) for site in args.candidate]
     count = len(sites)*len(args.heights)
+    if args.overlay and args.overlay_rank > count:
+        raise ValueError(f"--overlay-rank 超出名次，这次只比 {count} 项")
     if len(points)*len(headings)*len(fovs)*count > 100_000_000:
         raise ValueError("匹配网格过大，请增大搜索步长或缩小范围")
     if len(angles)*len(distances)*count > 50_000_000:
@@ -478,6 +589,8 @@ def match(args, terrain, distances):
     for row in ranking:
         row.update({key: round(row[key], 8) for key in best})
         row["heading_deg"] %= 360
+    if args.overlay:
+        draw_overlay(args, terrain, ranking[args.overlay_rank-1], points)
     report = fit_report(args, best, slope, ranking, points, fovs, angles, profile)
     reach = max(geo.distance(sites[0], p) for p in sites)
     if reach < 5000:
@@ -632,6 +745,9 @@ def add_fit_args(p):
                    help="水平视场角。如 55、40 70（每度）或 40 70 2（每 2 度）")
     p.add_argument("--max-tilt", type=float, default=3, help="水平线倾斜限度，默认 ±3 度，0 只拟合上下平移")
     p.add_argument("--svg", type=Path, help="将最佳候选曲线和观察点叠在新的 SVG 中，不包含原图")
+    p.add_argument("--overlay", nargs=2, metavar=("PHOTO", "OUT.jpg"),
+                   help="把看得见的地形棱线按远近着色画在照片的副本上，另存为新 JPG，不含元数据。需 NumPy 和 Pillow")
+    p.add_argument("--overlay-rank", type=int, default=1, metavar="N", help="叠图画第几名，默认 1，可画第 2 名作对照")
 
 
 def add_dem_args(p, scan=False, optional=False):

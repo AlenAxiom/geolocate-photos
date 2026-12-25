@@ -106,11 +106,17 @@ class Layers:
     more pixels, so residuals are weighed by range, with the matching
     log-variance term to keep near matches from looking better than they are."""
 
-    HEADINGS = 40
+    # Headings each ridge proposes, coarse cameras refined, and cameras kept at each finer step.
+    # A few degrees blur a narrow hill, so the right camera is often not among the best few at first.
+    HEADINGS, STARTS, KEEP = 40, 30, 6
+    # Cost of a point where a guessed cut-off slices a slope that keeps rising, as no edge shows there.
+    # Mist can end a slope that way, so ranges given by the user are taken as they are.
+    SLICED = 4
 
     def __init__(self, np, points, layers, args, headings, fovs, angles, distances):
         self.np, self.args, self.layers = np, args, layers
-        self.sky = Template(np, points, args.width, headings, fovs, angles, args.max_tilt)
+        self.sky, *self.shapes = (Template(np, p, args.width, headings, fovs, angles, args.max_tilt)
+                                  for p in [points]+[v["points"] for v in layers])
         self.headings, self.fovs = np.array(headings), np.array(fovs)
         self.angles, self.d = angles, np.asarray(distances)
         count = max(2, math.ceil(math.log(self.d[-1]/self.d[0])/.12))
@@ -138,14 +144,17 @@ class Layers:
             self.items.append((x-args.width/2, y, spans, min(len(x), 20)/len(x)))
 
     def combine(self, bands, spans):
-        """Outline of each span of bands: slopes, distances and heights, one column per span."""
+        """Outline of each span of bands: slopes, distances, heights and sliced slopes, one column per span."""
         np = self.np
         slope, where, z = bands
         rows = np.arange(len(slope))
         out = []
         for a, b in spans:
             k = a+slope[:, a:b].argmax(axis=1)
-            out.append((slope[rows, k], self.d[where[rows, k]], z[rows, k]))
+            sliced = np.zeros(len(slope), dtype=bool)
+            if len(spans) > 1 and b < len(self.starts):
+                sliced = (where[rows, k] == self.starts[b]-1) & (slope[:, b] > slope[rows, k])
+            out.append((slope[rows, k], self.d[where[rows, k]], z[rows, k], sliced))
         return [np.stack(v, axis=1) for v in zip(*out)]
 
     def trial(self, outlines, heading, fov):
@@ -159,31 +168,31 @@ class Layers:
             # The skyline alone gives the horizon row, hence the camera pitch.
             for _ in range(2):
                 u, v = self.level_view(*self.items[0][:2], focal, pitch)
-                rows, _ = self.lookup(outlines[0], heading, focal, u, v, step)
+                rows, *_ = self.lookup(outlines[0], heading, focal, u, v, step)
                 level, _ = self.line(u, rows[:, :, 0], np.ones(u.shape))
                 pitch = pitch+np.arctan((level-args.height/2)/focal)
             level = None
         chosen = []
         for (x, y, spans, weight), outline in zip(self.items, outlines):
             u, v = self.level_view(x, y, focal, pitch)
-            rows, far = self.lookup(outline, heading, focal, u, v, step)
+            rows, far, sliced = self.lookup(outline, heading, focal, u, v, step)
             sigma2 = args.pixel_error**2+(focal[:, None, None]*args.dem_error_m/far)**2
             pick = np.zeros(len(focal), dtype=int)
             if level is None:
                 level, slope = self.line(u, rows[:, :, 0], np.ones(u.shape))
             elif len(spans) > 1:
                 res = rows-level[:, None, None]-slope[:, None, None]*u[:, :, None]
-                cost = np.minimum(res*res/sigma2, 16)+np.log(sigma2/args.pixel_error**2)
+                cost = np.minimum(res*res/sigma2+self.SLICED*sliced, 16)+np.log(sigma2/args.pixel_error**2)
                 pick = cost.mean(axis=1).argmin(axis=1)
             take = np.arange(len(focal))[:, None], np.arange(len(x)), pick[:, None]
-            chosen.append((u, np.full(len(x), weight), rows[take], sigma2[take], far[take]))
+            chosen.append((u, np.full(len(x), weight), rows[take], sigma2[take], far[take], sliced[take]))
         group = np.concatenate([c[1] for c in chosen])
-        u, rows, sigma2, far = (np.concatenate([c[n] for c in chosen], axis=1) for n in (0, 2, 3, 4))
+        u, rows, sigma2, far, sliced = (np.concatenate([c[n] for c in chosen], axis=1) for n in (0, 2, 3, 4, 5))
         for _ in range(3):
             res = rows-level[:, None]-slope[:, None]*u
             level, slope = self.line(u, rows, group/sigma2*(res*res < 16*sigma2)+1.e-9)
         res = rows-level[:, None]-slope[:, None]*u
-        cost = np.minimum(res*res/sigma2, 16)+np.log(sigma2/args.pixel_error**2)
+        cost = np.minimum(res*res/sigma2+self.SLICED*sliced, 16)+np.log(sigma2/args.pixel_error**2)
         return (cost*group).sum(axis=1)/group.sum(), focal, level, slope, res, far, pitch
 
     def level_view(self, x, y, focal, pitch):
@@ -197,15 +206,16 @@ class Layers:
         return x*f/ahead, self.args.height/2+f*(v*c-f*s)/ahead
 
     def lookup(self, outline, heading, focal, u, y, step):
-        """Rows of the horizon implied by each reading and outline, and its distance."""
+        """Rows of the horizon implied by each reading and outline, its distance and whether it is sliced."""
         np = self.np
-        tangent, distance, _ = outline
+        tangent, distance, _, sliced = outline
         az = heading[:, None]+np.degrees(np.arctan2(u, focal[:, None]))
         pos = (np.maximum(0, az-self.angles[0]) % 360)/step
         k = np.minimum(pos.astype(np.int32), len(self.angles)-2)
         part = (pos-k)[:, :, None]
         rows = y[:, :, None]+np.hypot(focal[:, None], u)[:, :, None]*(tangent[k]+part*(tangent[k+1]-tangent[k]))
-        return rows, distance[np.where(part[:, :, 0] < .5, k, k+1)]
+        nearest = np.where(part[:, :, 0] < .5, k, k+1)
+        return rows, distance[nearest], sliced[nearest]
 
     def line(self, u, rows, w):
         np = self.np
@@ -216,18 +226,27 @@ class Layers:
         slope = np.clip(slope, -self.sky.limit, self.sky.limit)
         return (w*rows).sum(axis=1)/total-slope*centre, slope
 
+    def shortlist(self, outlines, allowed):
+        """Best headings of each ridge on its own. A level skyline fits everywhere and cannot choose alone."""
+        np = self.np
+        keep = []
+        for template, (slopes, *_) in zip([self.sky, *self.shapes], outlines):
+            error = np.min([template.grid(column)[0].min(axis=0) for column in slopes.T], axis=0)
+            lead = np.argsort(error, kind="stable")
+            if allowed is not None:
+                lead = lead[np.isin(self.headings[lead], allowed)]
+            keep += lead[:self.HEADINGS].tolist()
+        return list(dict.fromkeys(keep))
+
     def fit(self, bands, allowed=None):
         np = self.np
         outlines = [self.combine(bands, spans) for _, _, spans, _ in self.items]
-        # The skyline shortlists headings. All focal lengths stay open for them.
-        lead = np.argsort(self.sky.grid(outlines[0][0][:, 0])[0].min(axis=0), kind="stable")
-        if allowed is not None:
-            lead = lead[np.isin(self.headings[lead], allowed)]
-        lead = lead[:self.HEADINGS]
+        # All focal lengths stay open for the shortlisted headings.
+        lead = self.shortlist(outlines, allowed)
         heading, fov = (v.ravel() for v in np.meshgrid(self.headings[lead], self.fovs))
         cost = self.trial(outlines, heading, fov)[0]
         # The terrain profile is already there, so a finer search of the best few is cheap.
-        top = np.argsort(cost, kind="stable")[:4]
+        top = np.argsort(cost, kind="stable")[:self.STARTS]
         heading, fov = heading[top], fov[top]
         turn, zoom = (float(v[1]-v[0]) if len(v) > 1 else 0. for v in (self.headings, self.fovs))
         circle = len(self.headings) > 1 and self.headings[-1]+turn-self.headings[0] >= 360-1.e-6
@@ -240,7 +259,7 @@ class Layers:
             cost, focal, level, slope, res, far, pitch = self.trial(outlines, heading, fov)
             if max(turn, zoom) < .15:
                 break
-            top = np.argsort(cost, kind="stable")[:2]
+            top = np.argsort(cost, kind="stable")[:self.KEEP]
             heading, fov = heading[top], fov[top]
         b = int(cost.argmin())
         n = len(self.items[0][0])
@@ -262,7 +281,7 @@ class Layers:
                            "points": [{"x": p[0], "y": p[1], "predicted_y": round(p[1]-float(e), 3),
                                        "residual_px": round(-float(e), 3), "distance_m": round(float(q))}
                                       for p, e, q in zip(v["points"], r, d)]})
-        return fit, [v[:, 0].tolist() for v in outlines[0]], detail
+        return fit, [v[:, 0].tolist() for v in outlines[0][:3]], detail
 
 
 def dumps(data):
@@ -297,8 +316,9 @@ def signature(args, points, engine):
     if args.step_ratio:
         config["step_ratio"] = args.step_ratio
     if args.layer:
+        # Scores of older checkpoints do not mix with these.
         config.update(layers=read_layers(args), pixel_error=args.pixel_error, dem_error_m=args.dem_error_m,
-                      height=args.height)
+                      height=args.height, scoring=2)
     config.update({k: getattr(args, k) for k in ("view", "bend", "ground", "both_ways") if getattr(args, k)})
     for name in ("sites", "features", "mask"):
         config[name] = fingerprint(getattr(args, name))
@@ -647,6 +667,14 @@ def run(args):
                    "sample_bbox": [south, west, north, east], "engine": engine,
                    "elapsed_s": round(time.monotonic()-start, 4), "dem": horizon.dem_info(args, dem)}
         output(args, results, points, fovs, angles, summary)
+        if args.overlay:
+            row = next(itertools.islice(results.ranked(args.overlay_rank, args.per_feature, args.separation_m), args.overlay_rank-1, None), None)
+            try:
+                if row is None:
+                    raise ValueError("--overlay-rank 超出名次")
+                horizon.draw_overlay(args, dem, row, points)
+            except (ValueError, OSError) as exc:
+                raise ValueError(f"排名已照常输出，叠图没有画成。{exc}") from exc
     finally:
         if results:
             results.db.close()

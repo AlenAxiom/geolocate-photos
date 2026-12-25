@@ -35,9 +35,10 @@ python3 scripts/horizon.py match --candidate 35.52 138.74 --candidate 35.52 138.
 点列由第一处机位模拟而来，应找回朝向 180°、视场角 50°。
 
 - **镜头**　`--heading`、`--fov` 写单值、起止或“起 止 步长”，如 `--heading 350 10` 可跨北。
-- **高度**　`--agl` 是离地高，默认 1.7 米，`--elevation` 直接给海拔，都可列多个，二者不混用。Copernicus 含树冠和楼顶，林间道路的实际高度可能更低，可写 `--agl -8`。
+- **高度**　`--agl` 是离地高，默认 1.7 米，`--elevation` 直接给海拔，都可列多个，二者不混用。Copernicus 含树冠和楼顶，林区公路可能比它低十几二十米，可多列几个值，如 `--agl -20 -8 2`。
 - **`--min-km`**　略过近处，只检查远山。
 - **输出**　`ranking` 按 `rmse_px` 排序，`best_points` 是首名逐点残差，`relief_px` 是轮廓自身的起伏，误差和它差不多时等于没比出来。`warnings` 说明这次比较还排除不了什么，首位误差大得离谱时会提醒名单里可能没有正确地点。这条很保守，**没提醒不等于名单里有**。`--svg` 画地形线和观察点，不含原图。水平线在任意列的行号是 `horizon_y + horizon_slope × (x − 图宽/2)`，可交给 [camera.py height](camera.md#由已知距离估拍摄高度)。
+- **叠回照片**　`--overlay photo.jpg check.jpg` 把看得见的棱线按远近着色画在照片副本上，`scan.py` 也能用。加 `--overlay-rank 2` 画第二名，两张对着看。照片裁切过会错位。
 
 ### 某处能看见哪段山
 
@@ -74,12 +75,23 @@ python3 scripts/scan.py --features roads.geojson --spacing-m 100 --points sky.cs
   --agl -20 -5 2 --dem cop30 --min-km 0.3 --max-km 40 --step 0.5 --step-m 30 --step-ratio 0.02 --jobs 4
 ```
 
-- **`--layer`**　每层一个 CSV，天际线仍用 `--points`。只写文件名时，程序自己挑“只看多少公里以内”的截断距离，`层名_m` 是找到的中位距离。估得出远近就写 `文件:最近公里:最远公里`，更稳更快。
+- **`--layer`**　每层一个 CSV，天际线仍用 `--points`。只写文件名时，程序自己挑“只看多少公里以内”的截断距离，`层名_m` 是找到的中位距离。估得出远近就写 `文件:最近公里:最远公里`，更快。山坡被雾或云截断、看不到顶时一定要写，最远处写能见距离，否则程序会把它当成假棱线。
 - **`score`**　各层误差按距离加权，近层受树高和地形误差影响大，分量自动减小。`rmse_px` 只算天际线，`层名_rmse_px` 是各层误差，逐点残差在 `layers`。各层都落在几百米内、误差又有十几像素的，多半是凑出来的。
 - **步长**　朝向 3°、视场 5° 就够，程序会在最好的几组周围细分。`--step` 要细，约为照片上相邻取点间隔对应的角度。`--step-ratio 0.02` 让采样间隔随距离放大，几十公里的视线能省一半，单层也能用。
 - **`--height`**　由天际线估计俯仰并修正，输出 `pitch_deg`。照片裁切过就不要给。
-- **`--agl`**　`cop30` 含树冠，林区公路可能比它低十几二十米，多列几个值。
 - **误差假设**　`--pixel-error` 默认 2，`--dem-error-m` 默认 8。照片糊、取点粗或近处树高时调大。
+
+### 从高处往下看
+
+远处是平原、海面或云海，能认的只有中间一座山头时，平直的远处边缘照样取 3–8 点给 `--points`，它定水平线，山头给 `--layer`。
+
+```sh
+python3 scripts/scan.py --sites places.csv --points sky.csv --layer hill.csv --width 2000 \
+  --heading 0 357 3 --fov 50 70 5 --agl 2 10 --zoom 11 --max-tiles 600 \
+  --min-km 0.3 --max-km 130 --step 0.5 --step-m 30 --step-ratio 0.02 --overlay photo.jpg check.jpg
+```
+
+`--max-km` 要够到远处边缘，`--zoom` 至少 11，这样一次要取几百张瓦片，约十几到三十 MB。大致知道朝向就把 `--heading` 收窄，更准也更快。云海边缘的高度不确定，水平线会偏，可把 `--pixel-error` 调大些。
 
 ### 照片里看得见路，先按路况筛
 

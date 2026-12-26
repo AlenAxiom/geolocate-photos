@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from datetime import datetime, timezone
 from http.client import HTTPException
 from importlib import import_module
@@ -76,8 +77,9 @@ class Web:
         if host.scheme != "https" or not host.hostname:
             raise ValueError("只接受 HTTPS 地址")
         if host.hostname in self.closed:
-            raise ValueError(self.closed[host.hostname])
-        wait = (self.pause if pause is None else pause)-(time.monotonic()-self.last if self.last else 1e9)
+            raise Refused(self.closed[host.hostname])
+        # Pictures may follow each other faster than queries, unless a longer pause was asked for.
+        wait = (self.pause if pause is None or self.pause > 1 else min(pause, self.pause))-(time.monotonic()-self.last if self.last else 1e9)
         if wait > 0:
             time.sleep(wait)
         contact = os.environ.get("STREETVIEW_CONTACT", "").strip()
@@ -87,36 +89,64 @@ class Web:
             req.add_unredirected_header(name, value)  # A redirect must not carry the token elsewhere.
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as stream:
-                data = stream.read(LIMIT+1)
+                data = self.body(stream)
                 packed = stream.headers.get("Content-Encoding") == "gzip"
         except urllib.error.HTTPError as exc:
-            detail = " ".join(exc.read(600).decode("utf-8", "replace").split())[:200]
+            detail = exc.read(600)
+            self.bytes += len(detail)
+            detail = " ".join(detail.decode("utf-8", "replace").split())[:200]
             problem = f"{host.hostname} HTTP {exc.code}。{detail}"
-            if exc.code in (401, 403):
+            if exc.code in (401, 403, 407, 451):
                 problem = self.closed[host.hostname] = f"{host.hostname} 拒绝访问（HTTP {exc.code}），检查密钥或停用该来源。{detail}"
             if exc.code == 429:
                 after = str((exc.headers or {}).get("Retry-After") or "")
                 wait = f"请在 {after} 秒后" if after.isdigit() else "请过一阵"
                 problem = self.closed[host.hostname] = f"{host.hostname} 限流（HTTP 429），{wait}再试，已取的在缓存里"
-            raise ValueError(problem) from exc
+            raise (Refused if host.hostname in self.closed else ValueError)(problem) from exc
         except (OSError, HTTPException) as exc:
             raise ValueError(f"连接 {host.hostname} 失败（{type(exc).__name__}），可稍后重试，已取的在缓存里") from exc
         finally:
             self.last = time.monotonic()
             self.requests += 1
-        self.bytes += len(data)
-        if len(data) > LIMIT:
-            raise ValueError("响应超过 48 MiB")
         if packed:
-            with gzip.GzipFile(fileobj=io.BytesIO(data)) as f:
-                data = f.read(4*LIMIT+1)
+            try:
+                with gzip.GzipFile(fileobj=io.BytesIO(data)) as f:
+                    data = f.read(4*LIMIT+1)
+            except (OSError, EOFError, zlib.error) as exc:
+                raise ValueError(f"{host.hostname} 的响应不完整，可稍后重试") from exc
             if len(data) > 4*LIMIT:
                 raise ValueError("解压后超过上限")
+        starts = {".json": (b"{", b"["), ".jpg": (b"\xff\xd8", b"\x89PNG", b"RIFF", b"GIF8", b"II*", b"MM\0*")}.get(path.suffix, ())
+        if starts and not data.lstrip().startswith(starts):
+            # A page in place of the data. Kept out of the cache, or every later run would find it there.
+            if VERIFY.search(data[:20000].decode("utf-8", "replace")):
+                self.closed[host.hostname] = f"{host.hostname} 要求验证或拒绝访问，已停下，不要绕过"
+                raise Refused(self.closed[host.hostname])
+            raise ValueError(f"{host.hostname} 返回的不是{'预期的 JSON' if path.suffix == '.json' else '图片'}")
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
             f.write(data)
         os.replace(f.name, path)
         return data
+
+    def body(self, stream):
+        """Read no further than the budget allows, and count what came even when the line breaks."""
+        room = int(self.budget-self.bytes)
+        size = str(stream.headers.get("Content-Length") or "")
+        data = bytearray()
+        if room > 0 and (not size.isdigit() or int(size) <= room):
+            while len(data) <= LIMIT and (block := stream.read(min(1 << 16, room-len(data), LIMIT+1-len(data)))):
+                data += block
+                self.bytes += len(block)
+                if len(data) >= room and (not size.isdigit() or len(data) < int(size)):
+                    break  # Perhaps complete, but finding out would cost more than allowed.
+            else:
+                if len(data) > LIMIT:
+                    raise ValueError("响应超过 48 MiB")
+                if size.isdigit() and len(data) < int(size):
+                    raise ValueError("响应中途断开，可稍后重试，已取的在缓存里")
+                return bytes(data)
+        raise Spent(f"已下载 {self.bytes/1e6:.1f} MB，下一项会超过 --max-mb。已取的在缓存里，调大后重跑会接着取")
 
     def usage(self):
         return {"requests": self.requests, "downloaded_mb": round(self.bytes/1e6, 3)}
@@ -124,6 +154,14 @@ class Web:
 
 class Spent(ValueError):
     """The byte budget is used up."""
+
+
+class Refused(ValueError):
+    """The service said no or wants a check. Nothing more is asked of it, and never worked around."""
+
+
+VERIFY = re.compile(r"captcha|verify (?:that )?you are|are you (?:a )?(?:human|robot)|not a robot|access denied|forbidden|"
+                    r"too many requests|rate limit|unusual traffic|验证码|人机验证|安全验证|访问被拒|禁止访问|访问过于频繁", re.I)
 
 
 # Where to look
@@ -569,7 +607,7 @@ def fetch(a, web):
                                                          "credit", "license", "license_url", "page")},
                                   file=name, heading=None if known is None else round(known, 1), pitch=pitch, fov=fov,
                                   cut_from_pano=p["pano"], quality=kind, size=[image.shape[1], image.shape[0]]))
-        except Spent as exc:
+        except (Spent, Refused) as exc:
             stopped = str(exc)
             break
         except (ValueError, KeyError) as exc:

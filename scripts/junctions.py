@@ -4,7 +4,7 @@ import argparse
 import json
 import math
 import sys
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from itertools import combinations
 from pathlib import Path
 
@@ -28,6 +28,10 @@ def turn(a, b):
     return (a-b+180) % 360-180
 
 
+def spot_of(p):
+    return round(p[0]*1e7), round(p[1]*1e7)
+
+
 def related(a, b):
     """Same street, a side carriageway named after it, or a piece without a name."""
     return not a or not b or a in b or b in a
@@ -48,8 +52,8 @@ def oneway(tags):
 class Network:
     """Streets joined where ways share a node. Bridges that merely pass over each other stay apart."""
 
-    def __init__(self, features, roads, probe, stub):
-        self.probe, self.stub = probe, stub
+    def __init__(self, features, roads, probe, stub, levels=None):
+        self.probe, self.stub, self.levels = probe, stub, levels or {}
         self.index, self.lonlat, self.ways = {}, [], []
         self.next = defaultdict(list)  # node -> [(neighbour, way, +1 along the way or -1)]
         self.rails, self.others = [], []
@@ -59,9 +63,12 @@ class Network:
             kind, xy = g.get("type"), g.get("coordinates")
             lines = {"LineString": lambda: [xy], "MultiLineString": lambda: xy}.get(kind, list)()
             highway = str(tags.get("highway", ""))
-            if lines and highway.replace("_link", "") in roads and tags.get("area") != "yes":
-                for line in lines:
-                    ids = [self.node(p) for p in line]
+            road = highway.replace("_link", "") in roads and tags.get("area") != "yes"
+            rail = tags.get("railway") in RAILS
+            keyed = [[self.key(p, tags.get("osm_id")) for p in line] for line in lines] if road or rail else []
+            if lines and road:
+                for line, keys in zip(lines, keyed):
+                    ids = [self.node(p, k) for p, k in zip(line, keys)]
                     w = len(self.ways)
                     self.ways.append(tags)
                     lats += [p[1] for p in line[:1]]
@@ -69,10 +76,8 @@ class Network:
                         if a != b:
                             self.next[a].append((b, w, 1))
                             self.next[b].append((a, w, -1))
-                if tags.get("railway") in RAILS:
-                    self.rails += [(tags, line) for line in lines]
-            elif lines and tags.get("railway") in RAILS:
-                self.rails += [(tags, line) for line in lines]
+            if rail:
+                self.rails += [(tags, line, keys) for line, keys in zip(lines, keyed)]
             if kind:
                 self.others.append((tags, kind, xy))
         if not self.ways:
@@ -80,8 +85,13 @@ class Network:
         self.kx = layout.M*math.cos(math.radians(sum(lats)/len(lats)))
         self.slips = Counter()
 
-    def node(self, p):
-        key = round(p[0]*1e7), round(p[1]*1e7)
+    def key(self, p, way):
+        """The place, and the OSM node too where a bridge has a vertex right above one of the road below."""
+        spot = spot_of(p)
+        refs = self.levels.get((spot, way))
+        return (spot, refs.popleft()) if refs else spot
+
+    def node(self, p, key):
         if key not in self.index:
             self.index[key] = len(self.lonlat)
             self.lonlat.append((p[0], p[1]))
@@ -177,14 +187,15 @@ class Sets:
         self.up[self.find(a)] = self.find(b)
 
 
-def through(net, node, skip):
-    """Directions of travel of the one-way streets at a node, leaving out some ways."""
+def through(net, node, skip, axis):
+    """One-way streets at a node, leaving out some ways: direction of travel, name, and side of the axis they lie on."""
     out = []
     for other, w, d in net.next[node]:
         kind = oneway(net.ways[w])*d
         if kind and w not in skip:
             # Outgoing traffic heads for the neighbour, incoming traffic comes from it.
-            out.append((net.heading(node, other) if kind > 0 else net.heading(other, node), net.ways[w].get("name")))
+            out.append((net.heading(node, other) if kind > 0 else net.heading(other, node), net.ways[w].get("name"),
+                        turn(net.heading(node, other), axis)))
     return out
 
 
@@ -211,11 +222,12 @@ def cluster(net, merge, same):
                 continue
             used = {w for w, _ in ways}
             axis = net.heading(n, end)
-            for h1, name1 in through(net, n, used):
-                for h2, name2 in through(net, end, used):
+            for h1, name1, side1 in through(net, n, used, axis):
+                for h2, name2, side2 in through(net, end, used, axis):
                     # Opposite traffic on both sides, or a side carriageway next to the main one. The link runs across.
+                    # Halves of one road leave on the same side. On opposite sides they are two streets that miss each other.
                     apart = abs(turn(h1, h2))
-                    if (35 < abs(turn(h1, axis)) < 145 and related(name1, name2)
+                    if (35 < abs(turn(h1, axis)) < 145 and side1*side2 > 0 and related(name1, name2)
                             and (apart > 145 or apart < 35 and length < 30)):
                         sets.union(n, end)
     groups = defaultdict(set)
@@ -373,9 +385,9 @@ def offset_crosses(net, junctions, home, reach):
 def level_crossings(net, merge):
     """Nodes shared by a road and a railway. Parallel tracks count as one crossing."""
     shared = {}
-    for tags, line in net.rails:
-        for i, p in enumerate(line):
-            n = net.index.get((round(p[0]*1e7), round(p[1]*1e7)))
+    for tags, line, keys in net.rails:
+        for i, k in enumerate(keys):
+            n = net.index.get(k)
             if n is not None and net.next[n]:
                 a, b = line[max(i-1, 0)], line[min(i+1, len(line)-1)]
                 axis = math.degrees(math.atan2((b[0]-a[0])*net.kx, (b[1]-a[1])*layout.M)) % 180
@@ -575,16 +587,42 @@ def query(a):
 
 
 def load(paths):
-    out = []
+    """Features of all files once each, and the node numbers wherever different nodes lie at one place."""
+    out, seen, refs = [], set(), defaultdict(list)
     for path in paths:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
         if isinstance(data, dict) and isinstance(data.get("elements"), list):
-            out += overpass.convert(data["elements"])
+            if data.get("remark"):
+                raise ValueError(f"{path.name} 里 Overpass 报告异常，路网可能不全，请重新下载。{overpass.brief(str(data['remark']))}")
+            rows = overpass.convert(data["elements"])
         elif isinstance(data, dict) and data.get("type") == "FeatureCollection":
-            out += data["features"]
+            rows = data["features"]
         else:
             raise ValueError(f"{path.name} 需要 overpass.py 或 osm_extract.py 输出的 GeoJSON")
-    return out
+        fresh = set()
+        for f in rows:
+            ident = (f.get("properties") or {}).get("osm_id")
+            # Files of neighbouring areas repeat the streets on their edge. Twice the same street hides the junction.
+            mark = ident and (str(ident), json.dumps(f.get("geometry"), sort_keys=True))
+            if not mark or mark not in seen:
+                seen.add(mark)
+                fresh.add(str(ident))
+                out.append(f)
+        for way in data.get("elements") or []:
+            ident = f"way/{way.get('id')}" if isinstance(way, dict) and way.get("type") == "way" else None
+            nodes, line = (way.get("nodes"), way.get("geometry") or []) if ident in fresh else (None, [])
+            if isinstance(nodes, list) and len(nodes) == len(line):
+                fresh.discard(ident)
+                spots = [None, *map(overpass.coord, line), None]
+                for i, ref in enumerate(nodes, 1):
+                    if spots[i] and (spots[i-1] or spots[i+1]):  # Converting drops the others.
+                        refs[spot_of(spots[i])].append((ident, ref))
+    levels = defaultdict(deque)
+    for spot, visits in refs.items():
+        if len({ref for _, ref in visits}) > 1:
+            for ident, ref in visits:
+                levels[spot, ident].append(ref)
+    return out, levels
 
 
 def run(a):
@@ -596,7 +634,8 @@ def run(a):
     q = query(a)
     roads = set(ROADS if a.roads is None else a.roads.split(","))
     roads |= set(a.include.split(",")) if a.include else set()
-    net = Network(load(a.network), roads, a.probe, a.stub)
+    rows, levels = load(a.network)
+    net = Network(rows, roads, a.probe, a.stub, levels)
     net.remove_slip_lanes()
     junctions, home = find_junctions(net, a.merge, a.same)
     pool = [j for j in junctions if j["kind"] == "junction"]

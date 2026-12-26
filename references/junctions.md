@@ -20,6 +20,7 @@ python3 scripts/junctions.py net.geojson --angles 78 35 149 98 --class minor med
 - **特别条件**　错位十字用 `--offset`、`--side`，环岛用 `--diameter`，平交道口用 `--rail-angle`。
 - 照片里看不清的小路可用 `--extra 1`，巷子和停车场通道用 `--include service`。
 - 带隔离带的路在地图上是两条线，四个交点会合成一个路口。隔得很开时调大 `--merge`。
+- 立交桥和桥下的路有时恰好画在同一个坐标上，会被当成路口。取路网时加 `--format osm -o net.json`，直接筛这份原始 JSON，就能按节点编号分开。
 
 ## 怎么读结果
 

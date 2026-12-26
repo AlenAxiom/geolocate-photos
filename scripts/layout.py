@@ -81,18 +81,20 @@ def from_wkb(np, column, heights):
     return np.concatenate(out) if out else np.zeros((0, len(COLUMNS)))
 
 
+NUMBER = r"(?:\d+(?:\.\d*)?|\.\d+)"
+UNITS = {"m": 1, "cm": .01, "mm": .001}
+
+
 def tall(tags):
-    for key, unit in (("height", 1), ("building:levels", 3)):
-        # 12, 12.5 m, 100 ft or 40'6", as in the OSM documentation.
-        m = re.match(r"([\d.]+)(?=$|\s|m\b|ft\b|feet\b|')\s*(ft\b|feet\b|')?\s*(?:([\d.]+)\s*(?:\"|''))?", str(tags.get(key, "")).strip().lower())
-        try:
-            value = float(m[1])
-            if m[2]:
-                value = (value+float(m[3] or 0)/12)*.3048
-            return value*unit
-        except (ValueError, TypeError):
-            pass
-    return 0.
+    """Height in metres, else three metres per storey, else 0. The whole text must make sense, a range does not."""
+    text = str(tags.get("height", "")).strip().lower()
+    if m := re.fullmatch(rf"({NUMBER})\s*(m|cm|mm)?", text):
+        return float(m[1])*UNITS.get(m[2], 1)
+    # 100 ft or 40'6", as in the OSM documentation.
+    if m := re.fullmatch(rf"""({NUMBER})\s*(?:ft|feet|['′’])\s*(?:({NUMBER})\s*(?:["″”]|''|in)?)?""", text):
+        return (float(m[1])+float(m[2] or 0)/12)*.3048
+    levels = str(tags.get("building:levels", "")).strip()
+    return float(levels)*3 if re.fullmatch(NUMBER, levels) else 0.
 
 
 def outlines(tags, geometry):
@@ -435,6 +437,10 @@ class Finder:
         self.clear = [(complex(x, y*stretch), r) for x, y, r in clear]
         self.tol = np.hypot(a.tolerance, a.relative*abs(self.t))
         self.missing = a.missing
+        # Both ends of one facade may be measured. Any other two items are two buildings.
+        self.facade = {(i, j) for i in range(self.n) for j in range(self.n)
+                       if (self.side[i], self.side[j]) in (("right", "left"), ("right-end", "left-end")) and items[i][1] < items[j][1]}
+        self.facade |= {(j, i) for i, j in self.facade}
         if self.n-self.missing < 3:
             raise ValueError("扣掉 --missing 后至少要剩三栋能对上的楼")
 
@@ -470,8 +476,16 @@ class Finder:
                 out[side+end] = np.concatenate(z2), np.concatenate(d2), np.tile(np.arange(len(b)), 2)
         return out
 
-    def lookup(self, near, spots, k, turn):
-        """Best corner for item k around each predicted spot. Cost is in squared tolerances."""
+    def apart(self, k, p, m, at):
+        """Whether corner p for item k and corner at for item m can both be right. Unfound items never clash."""
+        np = self.np
+        (_, d1, own1), (_, d2, own2) = self.table[self.side[k]], self.table[self.side[m]]
+        ok = (at < 0) | (own1[p] != own2[at])
+        # The body runs from either end of a facade towards the other one.
+        return ok | (abs(d1[p]+d2[at]) < 1.e-6) if (k, m) in self.facade else ok
+
+    def lookup(self, near, spots, k, turn, ids):
+        """Best corner for item k around each predicted spot that no other item has taken. Cost is in squared tolerances."""
         np = self.np
         z, d, _ = self.table[self.side[k]]
         q, p = near[self.side[k]].pairs(np.stack((spots.real, spots.imag), axis=1))
@@ -481,6 +495,9 @@ class Finder:
             tilt = self.tilt(d[p], turn[q], k)
             cost = np.where(abs(tilt) <= self.a.skew, cost, np.inf)
         good = cost < CAP
+        for m in range(self.n):
+            if m != k:
+                good &= self.apart(k, p, m, ids[q, m])
         q, p, cost = q[good], p[good], cost[good]
         order = np.lexsort((cost, q))
         q, p, cost = q[order], p[order], cost[order]
@@ -538,7 +555,7 @@ class Finder:
                 give = a.skew+math.degrees(math.atan2(slack, abs(base)))
                 ti, tj = self.tilt(di[q], turn, i), self.tilt(dj[p], turn, j)
                 apart = abs((ti-tj+90) % 180-90)
-                ok = (abs(ti) <= give) & (abs(tj) <= give) & (apart <= 3*a.parallel) & (oi[q] != oj[p])
+                ok = (abs(ti) <= give) & (abs(tj) <= give) & (apart <= 3*a.parallel) & self.apart(i, q, j, p)
                 q, p, v = q[ok], p[ok], v[ok]
                 if not len(q):
                     continue
@@ -549,7 +566,7 @@ class Finder:
                 c = (zi[q]+zj[p])/2-g*(self.t[i]+self.t[j])/2
                 for k in sorted((k for k in range(self.n) if k not in (i, j)),
                                 key=lambda k: abs(self.t[k]-self.t[i])+abs(self.t[k]-self.t[j])):
-                    ids[:, k], _ = self.lookup(near, c+g*self.t[k], k, g/abs(g))
+                    ids[:, k], _ = self.lookup(near, c+g*self.t[k], k, g/abs(g), ids)
                     ok = (ids >= 0).sum(axis=1)+self.left(k, i, j) >= self.n-self.missing
                     ids = ids[ok]
                     if not len(ids):
@@ -559,7 +576,7 @@ class Finder:
                     continue
                 for _ in range(2):
                     for k in range(self.n):
-                        ids[:, k], _ = self.lookup(near, c+g*self.t[k], k, g/abs(g))
+                        ids[:, k], _ = self.lookup(near, c+g*self.t[k], k, g/abs(g), ids)
                     ids = ids[(ids >= 0).sum(axis=1) >= self.n-self.missing]
                     if not len(ids):
                         break
@@ -592,10 +609,7 @@ class Finder:
         mean = np.where(np.isnan(tilt), 0, double).sum(axis=1)
         odd = np.degrees(np.angle(double/mean[:, None]))/2
         cost += np.where(np.isnan(tilt), 0, np.minimum((odd/a.parallel)**2, CAP)).sum(axis=1)
-        good = np.ones(len(ids), dtype=bool)
-        for k in range(self.n):
-            for m in range(k):
-                good &= (owner[:, k] != owner[:, m]) | (self.side[k] != self.side[m])
+        good = (np.diff(np.sort(owner, axis=1), axis=1, prepend=-99) > 0).sum(axis=1)-(~there).sum(axis=1) >= 3
         good &= (abs(g) >= 1-a.scale*1.2) & (abs(g) <= 1+a.scale*1.2)
         if a.heading:
             lo, hi = a.heading

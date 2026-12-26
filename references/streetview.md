@@ -24,7 +24,7 @@ python3 scripts/streetview.py fetch points.json --look-at 45.1880 5.7236 -o view
 - **`list`**　`--point` 可重复，也可用 `--sites 候选.csv`（表头 `lat,lon`，可加 `name`）或 `--route 路线.geojson`。`--years`、`--months` 挑年份和季节。`--format geojson` 或 `kml` 可放进地图。只用标准库。
 - **`fetch`**　`--look-at` 让每张都朝向同一个地物，`--heading` 指定一个或几个真方位，都不给就把全景均分成 `--around` 张。`--fov`、`--pitch` 控制视场角和俯仰。非全景的照片转不了向，差得太多会跳过。
 - **清晰度**　`--quality thumb` 每张约 35 KB，全景只有正前方约 90°，适合大批初看。默认 `sd` 约 0.35 MB。`hd` 只下需要的切片，一个朝向约 0.5 MB。
-- **流量**　先加 `--dry-run` 看要请求什么。`--max-mb` 到量就停，`--offline` 只用缓存。遇到限流或拒绝就停，不要绕过。
+- **流量**　先加 `--dry-run` 看要请求什么。`--max-mb` 到量就停，`--offline` 只用缓存。遇到限流、拒绝或验证页，整批停下，已取的保留，原因写在 `stopped`，不要绕过。
 
 本地 2:1 全景用 `crop pano.jpg out.jpg --heading 120 --pano-heading 85` 裁，`--pano-heading` 是全景正中一列的真方位。
 

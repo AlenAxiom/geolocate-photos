@@ -1,10 +1,28 @@
 #!/usr/bin/env python3
 """用本机 FFmpeg 从图片或视频导出一张 PNG，可裁剪、镜像、提亮和缩放。"""
 import argparse
+import contextlib
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
+
+
+@contextlib.contextmanager
+def literal(path):
+    """FFmpeg reads a name like frame%02d.jpg as a numbered sequence and opens a neighbour. Hide such names."""
+    path = path.resolve()
+    if "%" not in str(path):
+        yield str(path)
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        alias = Path(folder)/("source"+path.suffix.replace("%", ""))
+        try:
+            alias.symlink_to(path)
+        except OSError:  # Windows without the right to make links.
+            shutil.copyfile(path, alias)
+        yield str(alias)
 
 
 def strip_metadata(png):
@@ -77,9 +95,10 @@ def main():
         cmd.extend(["-ss", str(a.time)])
     try:
         def export(vf):
-            return subprocess.run([*cmd, "-i", str(a.source.resolve()), "-frames:v", "1", "-map_metadata", "-1",
-                                   "-an", "-sn", "-vf", vf, "-c:v", "png", "-f", "image2pipe", "pipe:1"],
-                                  capture_output=True, timeout=90)
+            with literal(a.source) as source:
+                return subprocess.run([*cmd, "-i", source, "-frames:v", "1", "-map_metadata", "-1",
+                                       "-an", "-sn", "-vf", vf, "-c:v", "png", "-f", "image2pipe", "pipe:1"],
+                                      capture_output=True, timeout=90)
         result = export(filters(a))
         if result.returncode or not result.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
             # The size after any rotation, which is what --crop refers to.

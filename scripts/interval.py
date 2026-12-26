@@ -698,7 +698,7 @@ def solve(a):
     results.sort(key=lambda r: r[0])
     best, families, tried = results[0][0], [], 0
     for score, fit, t, value in results:
-        if len(families) >= a.top or tried >= 60:
+        if len(families) > a.top or tried >= 60:  # One more than shown, to know whether there are others.
             break
         if families:
             slack = 2*REGION*families[0].inflate+8
@@ -711,14 +711,15 @@ def solve(a):
         tried += 1
         families.append(Family(fit, t, value))
     families.sort(key=lambda f: f.score)
-    rows = [describe(seen, f, n, families[0]) for n, f in enumerate(families, 1)]
+    more = len(families) > a.top
+    rows = [describe(seen, f, n, families[0]) for n, f in enumerate(families[:a.top], 1)]
     if families[0].chi2 > 9*max(families[0].dof, 1):
         warnings.append("拟合误差明显大于给定的量点误差。柱子可能不等距、认错了线，或镜头畸变大")
     if len(rows) > 1:
         warnings.append(f"有 {len(rows)} 组解都说得通，要靠别的线索区分")
-    if a.spans and len(rows) >= a.top:
+    if more:
         warnings.append("还有更多解没有列出，可调大 --top")
-    return {"count": len(rows), "resolved": len(rows) == 1 and rows[0]["fixed"], "solutions": rows,
+    return {"count": len(rows), "resolved": len(families) == 1 and rows[0]["fixed"], "solutions": rows,
             "lines": [{"ids": c.ids[:20], "length_m": round(c.length, 1), "bend_m": round(c.bend(), 1)} for c in chains],
             "need": needs(seen, families), "warnings": warnings,
             "note": "坐标是相机位置，不是柱子位置。range 是按给定误差估出的 90% 范围，线画歪或柱子不等距时会偏小。"}
@@ -808,6 +809,8 @@ def check(a):
         raise ValueError("间距须为正")
     if a.spacing_range and max(a.spacing_range) > 3*min(a.spacing_range):
         raise ValueError("--spacing-range 上限不宜超过下限的三倍，范围太大时机位没有意义")
+    if a.top < 1:
+        raise ValueError("--top 至少为 1")
     if a.spans is not None and a.spans < 4:
         raise ValueError("--spans 是整条线的跨数，至少为 4")
     if not all(0 < v < 175 for v in a.fov_range) or a.fov_range[0] == a.fov_range[1]:

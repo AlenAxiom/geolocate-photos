@@ -48,9 +48,10 @@ class Building:
     def __init__(self, ring, height, name, storeys=False):
         self.ring, self.height, self.name = ring, height, name
         self.extra = height/2 if storeys else 0.  # Counted at 3 m each, yet a storey can take 4.5 m.
-        lats, lons = [p[0] for p in ring], [p[1] for p in ring]
+        lats = [p[0] for p in ring]
+        lons = [ring[0][1]+geo.delta(p[1], ring[0][1]) for p in ring]  # An outline may straddle 180 degrees.
         self.box = min(lats), min(lons), max(lats), max(lons)
-        self.at = (self.box[0]+self.box[2])/2, (self.box[1]+self.box[3])/2
+        self.at = (self.box[0]+self.box[2])/2, geo.delta((self.box[1]+self.box[3])/2, 0)
 
 
 def read_buildings(paths):
@@ -153,14 +154,16 @@ class Scene:
             return 0.
         return self.a.dem_error*min(1, math.sqrt(away/1000))/max(away, 1)
 
-    def terrain(self, site, eye, bearing, away):
+    def terrain(self, site, eye, bearing, away, base):
         """Steepest ground in each stretch between the camera and the target: (slope, distance)."""
         if self.dem is None:
-            return []
+            r = geo.R/(1-self.a.refraction)
+            horizon_m = r*math.acos((r+base)/(r+eye)) if self.a.flat and eye > base else math.inf
+            return [(slope(base, horizon_m, eye, self.a.refraction), horizon_m)] if horizon_m < away else []
         near, far = self.a.skip_near, away-self.a.skip_target
         if far <= near:
             return []
-        count = max(2, min(1500, math.ceil((far-near)/self.a.step_m)+1))
+        count = max(2, math.ceil((far-near)/self.a.step_m)+1)
         steps = [near+(far-near)*i/(count-1) for i in range(count)]
         parts = [[d for d in steps if low <= d < high] for low, high in ((0, 100), (100, 300), (300, 1000), (1000, math.inf))]
         return [horizon.trace(self.dem, site, [eye], [bearing], part, self.a.refraction)[0][0][:2] for part in parts if part]
@@ -172,14 +175,13 @@ class Scene:
 
     def wall(self, b, near, far, away, base, eye):
         """Slopes of the lowest, expected and highest roof line. With no height only the last is a guess.
-        Independent errors of the building and of the ground below it and the target add as squares."""
-        e, doubt = self.a.building_error, math.hypot(self.doubt(near), self.doubt(away))
+        Errors of the building, of the ground below it and of the target may all point the same way."""
+        e, doubt = self.a.building_error, self.doubt(near)+self.doubt(away)
         if not b.height > 0:
             return {"building": b, "distance": near, "slope": None,
                     "top": self.roof(b, self.a.unknown_height, near, far, base, eye)+doubt}
         low, middle, high = (self.roof(b, h, near, far, base, eye) for h in (b.height-e, b.height, b.height+e+b.extra))
-        return {"building": b, "distance": near, "slope": (middle-math.hypot(middle-low, doubt), middle),
-                "top": middle+math.hypot(high-middle, doubt)}
+        return {"building": b, "distance": near, "slope": (low-doubt, middle), "top": high+doubt}
 
     def walls(self, site, eye, bearing, away, base, target):
         """Every building crossed before the target, with the slope of its roof line."""
@@ -236,16 +238,38 @@ def lens_range(a):
     return low, fov, high
 
 
-def frame_range(a, offsets):
-    """Horizontal position as a share of the width, over every heading and lens that the errors allow."""
+def tilts(a, f):
+    """Upward tilts of the lens that the horizon line allows, in radians."""
+    if a.horizon_y is None:
+        level = math.radians(max(TILT, a.heading_error))
+        return -level, 0., level
+    tall = a.height/a.width
+    return [math.atan((a.horizon_y/a.height-.5+e)*tall/f) for e in (-EDGE, 0, EDGE)]
+
+
+def project(offset, rise, tilt, f):
+    """Pinhole position right of and above the middle, as shares of the width. None behind the lens.
+
+    The tilt also moves things sideways, because it changes their depth."""
+    t = math.radians(offset)
+    depth = math.cos(t)*math.cos(tilt)+rise*math.sin(tilt)
+    if depth < 1.e-6:
+        return None
+    return f*math.sin(t)/depth, f*(rise*math.cos(tilt)-math.cos(t)*math.sin(tilt))/depth
+
+
+def frame_range(a, offsets, rises):
+    """Horizontal position as a share of the width, over every heading, tilt and lens that the errors allow."""
     xs, scales = [], []
-    for offset in offsets:
-        for turn in (-a.heading_error, 0, a.heading_error):
-            for fov in lens_range(a):
-                x = geo.image_x(offset-turn, 1, geo.focal_px(1, fov))
-                xs.append(math.copysign(math.inf, offset-turn) if x is None else x)
     for fov in lens_range(a):
-        scales.append(geo.focal_px(1, fov))
+        f = geo.focal_px(1, fov)
+        scales.append(f)
+        for offset in offsets:
+            for turn in (-a.heading_error, 0, a.heading_error):
+                for tilt in tilts(a, f):
+                    for rise in rises:
+                        at = project(offset-turn, rise, tilt, f)
+                        xs.append(math.copysign(math.inf, geo.delta(offset, turn)) if at is None else .5+at[0])
     return min(xs), max(xs), min(scales), max(scales)
 
 
@@ -254,33 +278,35 @@ def share(low, high, wall):
     return max(0., min(1., (high-max(low, wall))/(high-low))) if high > low else float(high > wall)
 
 
-def framed(a, views):
-    """Smallest share of the target that is clear of obstructions and surely in the frame.
+def framed(a, views, doubt):
+    """What is clear of obstructions and surely in the frame, whatever the errors do.
 
-    First between the upper and lower edges, then between all four."""
+    The smallest share between the upper and lower edges, then between all four, and its height in widths."""
     rows = everywhere = 1.
+    size = math.inf
     for fov in lens_range(a):
         f = geo.focal_px(1, fov)
         tall = a.height/a.width if a.height and a.width else 9/16
         reach = math.atan((.5-EDGE)*tall/f)
-        if a.horizon_y is None:
-            tilt = math.radians(max(TILT, a.heading_error))
-            tilts = -tilt, tilt
-        else:
-            tilts = [math.atan((a.horizon_y/a.height-.5+e)*tall/f) for e in (-EDGE, EDGE)]
         for low, full, columns in views:
-            for tilt in tilts:
-                top, foot = (math.tan(max(-1.55, min(1.55, tilt+v))) for v in (reach, -reach))
-                clear, sure = [], []
-                for offset, wall in columns:
-                    xs = [geo.image_x(offset+e, 1, f) for e in (-a.heading_error, 0, a.heading_error)]
-                    inside = all(x is not None and EDGE <= x <= 1-EDGE for x in xs)
-                    sides = [math.hypot(1, (min(1, max(0, x))-.5)/f) for x in xs if x is not None] or [1.]
-                    left = min(max(0, min(full, top/k)-max(low, wall, foot/k)) for k in sides)/(full-low) if full > low else 0.
-                    clear.append(left)
-                    sure.append(left*inside)
-                rows, everywhere = min(rows, sum(clear)/len(clear)), min(everywhere, sum(sure)/len(sure))
-    return rows, everywhere
+            for tilt in tilts(a, f):
+                for error in (-a.heading_error, 0, a.heading_error):
+                    clear, sure, spans = [], [], [0.]
+                    for offset, wall in columns:
+                        # A row of the image is a cone of slopes, lower towards the sides.
+                        side = max(0., math.cos(math.radians(offset+error)))
+                        foot, top = (side*math.tan(max(-1.55, min(1.55, tilt+v)))+e for v, e in ((-reach, doubt), (reach, -doubt)))
+                        lower, upper = max(low, wall, foot), min(full, top)
+                        left = (upper-lower)/(full-low) if full > low and upper > lower else 0.
+                        ends = [project(offset+error, v, tilt, f) for v in (lower, upper)] if left else [None]
+                        inside = all(p and abs(p[0]) <= .5-EDGE for p in ends)
+                        clear.append(left)
+                        sure.append(left*inside)
+                        if inside:
+                            spans.append(ends[1][1]-ends[0][1])
+                    rows, everywhere = min(rows, sum(clear)/len(clear)), min(everywhere, sum(sure)/len(sure))
+                    size = min(size, max(spans))
+    return rows, everywhere, size
 
 
 def judge(a, scene, target):
@@ -318,8 +344,8 @@ def judge(a, scene, target):
         for c in columns:
             ray = az+c*spread
             hard = soft = -math.inf
-            for hill, where in scene.terrain(cam, eye, ray, d):
-                doubt = math.hypot(scene.doubt(where), scene.doubt(d))
+            for hill, where in scene.terrain(cam, eye, ray, d, base):
+                doubt = scene.doubt(where)+scene.doubt(d)
                 hard, soft = max(hard, hill+doubt), max(soft, hill-doubt)
                 if hill+doubt > low:
                     ground_blocks.append((share(low, full, hill), where, ray, cam))
@@ -351,21 +377,26 @@ def judge(a, scene, target):
                 if w["top"] > low:
                     hidden.append((share(low, tops[0], w["top"]) if w["slope"] and tops[0] > low else 0.,
                                    share(low, full, w["slope"][1]) if w["slope"] else 0., w))
-    hidden = [v for v in hidden if id(v[2]["building"]) not in seen]
     for _, left, w in hidden:
+        if id(w["building"]) in seen:
+            continue
         (best_blocks if w["slope"] else unknown_walls)[w["building"].name] = (left, w) if w["slope"] else w
     centre = [geo.delta(b, a.heading) for b in bearings]
     slip = math.degrees(math.asin(a.position_error/away))  # The trial places do not quite reach the extremes.
     centre += [centre[0]-slip, centre[0]+slip]
-    x0, x1, f0, f1 = frame_range(a, offsets+centre)
-    c0, c1, _, _ = frame_range(a, centre)
+    doubt = 2*scene.doubt(away)  # Of the ground below the camera and below the target.
+    rises = min(elevations)-doubt, max(elevations)+doubt
+    x0, x1, f0, f1 = frame_range(a, offsets+centre, rises)
+    c0, c1, _, _ = frame_range(a, centre, rises)
     outside = x1 <= -EDGE or x0 >= 1+EDGE or min(abs(v) for v in offsets) >= 90+a.heading_error
     within = c0 >= EDGE and c1 <= 1-EDGE
     least, most = min([f[0] for f in fractions]+[v[0] for v in hidden]), max(f[1] for f in fractions)
     # Size on the sensor. Off-axis objects are stretched, so use the smaller, central scale for the lower bound.
     px = a.width or 0
     tall = [max(0., min(sizes))*f0*px, max(sizes)*f1*px]
-    middle = geo.image_x(geo.delta(bearings[0], a.heading), 1, geo.focal_px(1, lens_range(a)[1]))
+    f = geo.focal_px(1, lens_range(a)[1])
+    middle = project(centre[0], (views[0][0]+views[0][1])/2, tilts(a, f)[1], f)
+    middle = None if middle is None else .5+middle[0]
     out = {"name": target["name"], "lat": spot[0], "lon": spot[1], "distance_m": round(away, 1),
            "bearing_deg": round(bearings[0], 3), "right_of_center_deg": round(geo.delta(bearings[0], a.heading), 3),
            "x_fraction": None if middle is None else round(middle, 4),
@@ -378,7 +409,7 @@ def judge(a, scene, target):
         out["visible_height_px"] = [round(tall[0]*least, 1), round(tall[1]*most, 1)]
         out["width_px"] = round(target["width"]/away*geo.focal_px(px, lens_range(a)[1]), 1) if target["width"] else None
     out["visible_share"] = [round(least, 3), round(most, 3)]
-    vertical = rows_of(a, elevations, (c0, middle, c1))
+    vertical = rows_of(a, rises, offsets+centre)
     if vertical:
         out.update(vertical)
     # Obstructions.
@@ -419,7 +450,7 @@ def judge(a, scene, target):
         outside = True
     level = max(TILT, a.heading_error)
     enough = max(a.min_share, a.min_px/tall[0] if px and tall[0] else 0)
-    clear, sure = framed(a, views)
+    clear, sure, span = framed(a, views, doubt)
     if not outside and clear < enough <= least:
         gaps.append(f"没给 --horizon-y，镜头只要上仰或下俯 {level:g}°，目标就可能落在画面上方或下方以外。给 --height 和 --horizon-y"
                     if vertical is None else "目标靠近画面上缘或下缘，露出的部分可能不在画面里")
@@ -428,11 +459,14 @@ def judge(a, scene, target):
     elif not outside and vertical is None:
         notes.append(f"没给 --horizon-y，上下边按镜头俯仰不超过 {level:g}° 检查")
     small = bool(px) and tall[0]*max(least, 1.e-9) < a.min_px
-    thin = bool(px) and (target["width"] or .5)*f0*px/away < 2
+    if not outside and not gaps and not small and px and span*px < a.min_px <= tall[0]*least:
+        gaps.append("误差范围内，露出又落在画面里的部分可能太小")
+    farthest = away+a.position_error
+    thin = bool(px) and (target["width"] or .5)*f0*px/farthest < 2
     if thin and not target["width"]:
         notes.append("没给目标宽度。半米粗的东西在这个距离不到 2 像素，目标若是细杆，用 --target-width 写明")
         thin = False
-    hazy = a.visibility_km is not None and away > a.visibility_km*1000
+    hazy = a.visibility_km is not None and farthest > a.visibility_km*1000
     if outside:
         verdict = OUTSIDE
         if not reasons:
@@ -473,23 +507,21 @@ def judge(a, scene, target):
     return out
 
 
-def rows_of(a, elevations, across):
+def rows_of(a, rises, offsets):
     """Rows of the target's foot and top, when the horizontal line is known."""
     if a.horizon_y is None:
         return None
-    if a.height is None or not a.width:
-        raise ValueError("--horizon-y 需要同时给 --width 和 --height")
-    if across[1] is None:
-        return {"y_px": None, "in_rows": None}
     ys = []
     for fov in lens_range(a):
-        f = geo.focal_px(a.width, fov)
-        pitch = math.atan2(a.horizon_y-a.height/2, f)
-        for e in elevations:
-            for x in across:
-                # Range to the image plane is measured along the tilted axis.
-                side = math.hypot(1, (min(1, max(0, x))-.5)*a.width/f)
-                ys.append(a.height/2+f*math.tan(pitch-math.atan(e*side)))
+        f = geo.focal_px(1, fov)
+        for tilt in tilts(a, f):
+            for rise in rises:
+                for offset in offsets:
+                    for turn in (-a.heading_error, 0, a.heading_error):
+                        at = project(offset-turn, rise, tilt, f)
+                        if at is None:
+                            return {"y_px": None, "in_rows": None}
+                        ys.append(a.height/2-at[1]*a.width)
     top, foot = min(ys), max(ys)
     return {"y_px": [round(top, 1), round(foot, 1)], "in_rows": foot > -EDGE*a.height and top < (1+EDGE)*a.height}
 
@@ -561,6 +593,14 @@ def run(a):
     for name, v in numbers.items():
         if not 0 <= v < math.inf:
             raise ValueError(f"{name} 不能为负")
+    if a.horizon_y is not None and (a.height is None or not a.width):
+        raise ValueError("--horizon-y 需要同时给 --width 和 --height")
+    if any(v is not None and not 0 < v < math.inf for v in (a.width, a.height, a.visibility_km)):
+        raise ValueError("--width、--height、--visibility-km 须为正数")
+    if not all(math.isfinite(v) for v in (a.heading, a.agl, a.elevation or 0, a.horizon_y or 0)):
+        raise ValueError("--heading、--agl、--elevation、--horizon-y 须为有限数")
+    if (90-abs(a.lat))*math.radians(1)*geo.R < 100*a.position_error:
+        raise ValueError("机位离极点太近，误差圈里各处的真北相差太大，不能这样判断")
     if not (a.step_m > 0 and 0 <= a.refraction < 1 and 0 < a.min_share <= 1 and a.min_px > 0):
         raise ValueError("--step-m、--min-px 须为正，--refraction 在 [0,1)，--min-share 在 (0,1]")
     lens_range(a)

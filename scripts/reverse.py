@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -59,17 +60,46 @@ class Blocked(Exception):
     """The site asked for verification or refused us. Never worked around."""
 
 
+class BadImage(ValueError):
+    """The site did not take this picture. The only failure worth sending it once more."""
+
+
+REFUSED = (r"captcha|forbidden|access denied|too many requests|rate[ _-]?limit|not a robot|не робот|"
+           r"验证码|请.{0,16}验证|人机验证|安全验证|拒绝|禁止访问|频繁|限流")
+CODES = r"(?:401|403|407|429|451)\b"
+
+
+def allowed(reply):
+    """Sites also refuse under HTTP 200. Reads status fields only, never captions or article text."""
+    for part in (reply, reply.get("data")) if isinstance(reply, dict) else ():
+        if not isinstance(part, dict):
+            continue
+        control = {k.lower().replace("_", ""): v for k, v in part.items()}
+        reason = " ".join(str(control[k]) for k in (
+            "errno", "code", "status", "statuscode", "errorcode", "type", "errmsg", "error", "msg", "message",
+            "reason", "detail", "errordescription") if k in control)
+        said = re.search(rf"\b{CODES}|{REFUSED}", reason, re.I)
+        if said or any(str(control.get(k) or "").lower() not in ("", "0", "false")
+                       for k in ("captcha", "captchaurl", "captcharequired", "needcaptcha")):
+            raise Blocked(f"网站拒绝访问或要求验证（{said[0] if said else '验证码'}）")
+    return reply
+
+
 def fetch(url, data=None, headers=None):
     request = urllib.request.Request(url, data, {"User-Agent": "reverse-image-search/1.0", **(headers or {})})
     try:
         with urllib.request.urlopen(request, timeout=40) as r:
             final, body = r.geturl(), r.read()
     except urllib.error.HTTPError as exc:
-        if exc.code in (401, 403, 429):
+        if exc.code in (401, 403, 407, 429, 451):
             raise Blocked(f"网站拒绝请求（HTTP {exc.code}）") from exc
         raise
     if re.search("captcha|verify", urllib.parse.urlsplit(final).path, re.I):
         raise Blocked("网站要求验证码")
+    for heading in re.findall(rb"<(?:title|h1)\b[^>]*>(.{0,300}?)<", body[:20000], re.I | re.S):
+        text = heading.decode("utf-8", "replace").strip()
+        if re.match(CODES, text) or re.search(REFUSED, text, re.I):
+            raise Blocked(f"网站拒绝访问或要求验证（{text[:40]}）")
     return body
 
 
@@ -86,9 +116,10 @@ def ffmpeg(data, vf, *output):
 
 def decode(path):
     """The first frame as PNG, turned the way viewers show it, with its size."""
-    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file,pipe", "-i", str(path.resolve()),
-           "-frames:v", "1", "-map_metadata", "-1", "-c:v", "png", "-f", "image2pipe", "pipe:1"]
-    png = subprocess.run(cmd, capture_output=True, timeout=90)
+    with prepare.literal(path) as source:
+        png = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file,pipe",
+                              "-i", source, "-frames:v", "1", "-map_metadata", "-1", "-c:v", "png",
+                              "-f", "image2pipe", "pipe:1"], capture_output=True, timeout=90)
     if png.returncode or not png.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("无法解码图片。"+png.stderr.decode("utf-8", "replace").strip()[-300:])
     return png.stdout, int.from_bytes(png.stdout[16:20], "big"), int.from_bytes(png.stdout[20:24], "big")
@@ -122,14 +153,23 @@ def cut(png, box):
 
 def boxes(a, width, height):
     """Named crop boxes in pixels. The whole photo goes only when asked for or when nothing else is."""
-    out = {}
+    out, taken = {}, set()
+
+    def add(name, box):
+        # Some disks treat A and a as one file, and then the preview would not show what is sent.
+        key = unicodedata.normalize("NFC", name).casefold()
+        if key in taken:
+            raise ValueError(f"裁图名 {name} 重复。grid 加行列号和 whole 留给自动切块与整图，大小写不算区别")
+        taken.add(key)
+        out[name] = box
+
     for name, *box in a.crop or []:
-        if not re.fullmatch(r"[\w-]{1,40}", name) or name in out:
+        if not re.fullmatch(r"[\w-]{1,40}", name):
             raise ValueError("裁图名用字母、数字、汉字、下划线或连字符，且不重复")
         x, y, w, h = map(int, box)
         if min(x, y) < 0 or min(w, h) < 1 or x+w > width or y+h > height:
             raise ValueError(f"裁图 {name} 超出图片范围 {width}x{height}")
-        out[name] = (x, y, w, h)
+        add(name, (x, y, w, h))
     if a.grid:
         m = re.fullmatch(r"([1-6])x([1-6])", a.grid)
         if not m:
@@ -139,17 +179,16 @@ def boxes(a, width, height):
         w, h = (round(size/(1+.75*(n-1))) for size, n in ((width, cols), (height, rows)))
         for r in range(rows):
             for c in range(cols):
-                out.setdefault(f"grid{r+1}{c+1}", (round((width-w)*c/max(1, cols-1)),
-                                                  round((height-h)*r/max(1, rows-1)), w, h))
+                add(f"grid{r+1}{c+1}", (round((width-w)*c/max(1, cols-1)), round((height-h)*r/max(1, rows-1)), w, h))
     if a.whole or not out:
-        out["whole"] = (0, 0, width, height)
+        add("whole", (0, 0, width, height))
     return out
 
 
 # Engines. Each returns (keywords, items) and keeps what it already has when a later page fails.
 
 def after_brace(text):
-    return json.loads(text[text.index("{"):text.rindex("}")+1])
+    return allowed(json.loads(text[text.index("{"):text.rindex("}")+1]))
 
 
 def so360(image, depth, pause):
@@ -158,7 +197,9 @@ def so360(image, depth, pause):
     page = fetch(SO+"r?src=st&srcsp=home", urllib.parse.urlencode(form).encode()).decode("utf-8", "replace")
     m = re.search(r'data-imgurl="([^"]+)"', page)
     if not m:
-        raise ValueError("360 没有收下这张图，换大一点或内容更多的裁图")
+        if re.match(r'\W*\{\s*"', page):
+            after_brace(page)
+        raise BadImage("360 没有收下这张图，换大一点或内容更多的裁图")
     key = urllib.parse.urlencode({"img_url": html.unescape(m[1])}).encode()
 
     def ask(kind, start):
@@ -187,9 +228,9 @@ def so360(image, depth, pause):
     except (Blocked, ValueError, OSError, HTTPException) as exc:
         if not words and not items:
             raise
-        note = str(exc)
+        note = exc
     if not words and not items:
-        raise ValueError("360 收下了图，但没有给出任何内容")
+        raise BadImage("360 收下了图，但没有给出任何内容")
     return words, items, note
 
 
@@ -197,7 +238,7 @@ def yandex_state(page):
     blocks = re.findall(r'data-state="([^"]*)"', page)
     if not blocks:
         raise ValueError("Yandex 返回的页面里没有结果数据，页面结构可能变了")
-    return json.loads(html.unescape(max(blocks, key=len)))["initialState"]
+    return allowed(allowed(json.loads(html.unescape(max(blocks, key=len))))["initialState"])
 
 
 def yandex(image, depth, pause):
@@ -206,14 +247,12 @@ def yandex(image, depth, pause):
     mark = secrets.token_hex(12)
     body = (f'--{mark}\r\nContent-Disposition: form-data; name="upfile"; filename="image.jpg"\r\n'
             "Content-Type: image/jpeg\r\n\r\n").encode()+image+f"\r\n--{mark}--\r\n".encode()
-    reply = json.loads(fetch(YANDEX+urllib.parse.urlencode(ask), body,
-                             {"Content-Type": "multipart/form-data; boundary="+mark}))
-    if reply.get("type") == "captcha":
-        raise Blocked("网站要求验证码")
+    reply = allowed(json.loads(fetch(YANDEX+urllib.parse.urlencode(ask), body,
+                                     {"Content-Type": "multipart/form-data; boundary="+mark})))
     try:
         cbir = reply["blocks"][0]["params"]["cbirId"]
     except (KeyError, IndexError, TypeError) as exc:
-        raise ValueError("Yandex 没有收下这张图") from exc
+        raise BadImage("Yandex 没有收下这张图") from exc
     time.sleep(pause)
     state = yandex_state(fetch(YANDEX+urllib.parse.urlencode(
         {"rpt": "imageview", "cbir_page": "similar", "cbir_id": cbir})).decode("utf-8", "replace"))
@@ -235,7 +274,7 @@ def ask_twice(engine, image, depth, pause):
     """Both sites now and then fail on a picture they accept a moment later under another encoding."""
     try:
         return ENGINES[engine](image, depth, pause)
-    except ValueError:
+    except BadImage:
         time.sleep(pause)
         again = strip_jpeg(ffmpeg(image, "format=yuvj420p", "-c:v", "mjpeg", "-q:v", "4"))
         return ENGINES[engine](again, depth, pause)
@@ -250,7 +289,10 @@ def search(engine, crops, depth, pause):
         row = {"crop": name, "engine": engine, "keywords": [], "items": [], "error": None}
         out.append(row)
         try:
-            row["keywords"], row["items"], row["error"] = ask_twice(engine, image, min(depth, LIMIT[engine]), pause)
+            row["keywords"], row["items"], note = ask_twice(engine, image, min(depth, LIMIT[engine]), pause)
+            if isinstance(note, Blocked):  # Refused on a later page. Keep the first ones, send nothing more.
+                raise note
+            row["error"] = note and (str(note) or type(note).__name__)
         except Blocked as exc:
             row["error"] = f"{exc}，已停止使用 {engine}"
             out += [{**row, "crop": rest, "error": f"{engine} 已停用，没有搜索"} for rest in list(crops)[i+1:]]
@@ -419,6 +461,11 @@ def main():
     try:
         png, width, height = decode(a.photo)
         frame = boxes(a, width, height)
+        for name in [f"crop-{n}.jpg" for n in frame]+["results.json", "places.csv"]+[
+                f"sheet-{n}-{e}.jpg" for n in frame for e in a.engine if a.sheet]:
+            target = a.out/name
+            if target.is_symlink() or target.exists() and (not target.is_file() or target.samefile(a.photo)):
+                raise ValueError(f"{name} 就是原图，或是链接、目录，不会改写。请换一个输出目录")
         crops = {name: cut(png, box) for name, box in frame.items()}
         a.out.mkdir(parents=True, exist_ok=True)
         for name, data in crops.items():

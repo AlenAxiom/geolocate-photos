@@ -168,6 +168,22 @@ class Level:
         return largest
 
 
+def pair_focals(p, q, cosine, lo, hi):
+    """Focal lengths at which two image points are as far apart as their stars. There can be two.
+
+    Solves (t+p·q)² = cos²(t+|p|²)(t+|q|²) for t = f².
+    """
+    u, v, w, c2 = dot(p, p), dot(q, q), dot(p, q), cosine*cosine
+    a, b, c = 1-c2, 2*w-c2*(u+v), w*w-c2*u*v
+    disc = b*b-4*a*c
+    if a <= 0 or disc < 0:
+        return []
+    k = -.5*(b+m.copysign(m.sqrt(disc), b))
+    # Squaring lets in the supplementary angle, so check the sign.
+    roots = {k/a, c/k} if k else set()
+    return [m.sqrt(t) for t in sorted(roots) if lo*lo <= t <= hi*hi and (t+w)*cosine >= 0]
+
+
 def seeds(frame, xy, bodies):
     """在对数焦距上找星对角距误差的局部极小值，同时保留可能的短焦解。"""
     if frame.focal:
@@ -176,6 +192,12 @@ def seeds(frame, xy, bodies):
     fixed = [i for i in idx if bodies[i].star]
     pairs = [(i, j, m.dist(bodies[i].vec, bodies[j].vec))
              for i, j in combinations(fixed if len(fixed) >= 2 else idx, 2)]
+
+    if len(pairs) == 1:
+        i, j, _ = pairs[0]
+        roots = pair_focals(frame.offset(xy[i], 1), frame.offset(xy[j], 1), dot(bodies[i].vec, bodies[j].vec), *frame.bounds)
+        if roots:
+            return roots
 
     def cost(q):
         f = m.exp(q)

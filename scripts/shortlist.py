@@ -27,6 +27,7 @@ RULE = (f"每条线索的分值是力度 1–3 乘以类别系数（看到 4、�
         f"同一来源对同一候选只算最强的一条支持和最强的一条反对，推断加起来最多 ±{CAP} 分，各来源相加就是总分。")
 LINKS = ("support", "against", "unclear")
 FULL = .95  # Share of an area that must be covered before all of it can be ruled out.
+MOVED = "{} 换了地点，旧的排除和查看记录不再算数。线索仍挂在这个编号上，请逐条核对"
 KEEP = ("rank", "score", "rmse_px", "heading_deg", "heading", "fov_deg")
 
 
@@ -227,10 +228,14 @@ def add(book, key, name, shape=None, parent=None, level=None, error_m=None, ref=
             raise ValueError("上级不能是自己或自己的下级")
     if error_m is not None and not 0 < error_m < math.inf:
         raise ValueError("--error-m 须为正数")
-    table[key] = {"name": line(name, "名称"), "level": level or ("点" if shape and shape["type"] == "Point" else "区域"),
+    name, old = line(name, "名称"), table.get(key)
+    moved = old and (old["geometry"] != shape or not shape and old["name"] != name)
+    if moved:  # Another place under an old number. What was checked there says nothing about this one.
+        retire(book, key, old)
+    table[key] = {"name": name, "level": level or ("点" if shape and shape["type"] == "Point" else "区域"),
                   "parent": parent, "geometry": shape, "error_m": error_m, "ref": ref, **more}
     log(book, "add", key)
-    return table[key]
+    return bool(moved)
 
 
 def relink(book, key, **lists):
@@ -277,10 +282,23 @@ def lineage(book, key):
     return path
 
 
+def retire(book, key, old):
+    if "geometry" in old and key in excluded(book):
+        log(book, "restore", key, why="原地点已撤下，旧排除失效")
+    log(book, "remove", key, before=old)
+
+
+def current(book):
+    """The log without what belongs to an earlier place that had the same number."""
+    start = {e["id"]: i for i, e in enumerate(book["log"])
+             if e["action"] == "remove" and "geometry" in (e.get("before") or {})}
+    return [e for i, e in enumerate(book["log"]) if i > start.get(e["id"], -1)]
+
+
 def excluded(book):
     """Exclusions in force. The log keeps withdrawn ones."""
     out = {}
-    for event in book["log"]:
+    for event in current(book):
         if event["action"] == "exclude":
             out[event["id"]] = event
         elif event["action"] == "restore":
@@ -288,30 +306,63 @@ def excluded(book):
     return out
 
 
-def coverage(shape, boxes, rows=120):
-    """Share of a polygon inside any of the boxes, by sampling. None when there is no area to measure."""
+def disjoint_boxes(boxes):
+    """Split at every latitude boundary, merging overlapping intervals within a band."""
+    levels = sorted({v for s, w, n, e in boxes for v in (s, n)})
+    for low, high in zip(levels, levels[1:]):
+        spans = sorted((w, e) for s, w, n, e in boxes if s <= low and n >= high)
+        if not spans:
+            continue
+        left, right = spans[0]
+        for west, east in spans[1:]:
+            if west > right:
+                yield low, left, high, right
+                left = west
+            right = max(right, east)
+        yield low, left, high, right
+
+
+def ring_area(ring, box):
+    """Clip to a rectangle, then integrate sin(latitude) d(longitude) on the sphere."""
+    if box:
+        south, west, north, east = box
+        # Swap axes after each pass, so each of the four boundaries clips x.
+        for edge, sign in ((west, 1), (south, 1), (east, -1), (north, -1)):
+            clipped = []
+            for (x, y), (u, v) in zip(ring[-1:]+ring, ring):
+                inside = (u-edge)*sign >= 0
+                if inside != ((x-edge)*sign >= 0):
+                    clipped.append((y+(v-y)*(edge-x)/(u-x), edge))
+                if inside:
+                    clipped.append((v, u))
+            ring = clipped
+    strips = []
+    for (x, y), (u, v) in zip(ring, ring[1:]+ring[:1]):
+        half = math.radians(v-y)/2
+        mean = math.sin(math.radians((v+y)/2))*(math.sin(half)/half if half else 1)
+        strips.append((u-x)*mean)
+    return abs(math.fsum(strips))
+
+
+def coverage(shape, boxes):
+    """Area fraction on a sphere. Integrate every island and subtract holes, regardless of winding."""
     if not shape or shape["type"] not in ("Polygon", "MultiPolygon"):
         return None
-    rings = shape["coordinates"] if shape["type"] == "Polygon" else [r for part in shape["coordinates"] for r in part]
-    edges = [(a, b) for ring in rings for a, b in zip(ring, ring[1:]) if a[1] != b[1]]
-    lats = [p[1] for ring in rings for p in ring]
-    lons = [p[0] for ring in rings for p in ring]
-    south, west, high, wide = min(lats), min(lons), max(lats)-min(lats), max(lons)-min(lons)
-    total = done = 0
-    for j in range(rows):
-        lat = south+(j+.5)*high/rows
-        cuts = sorted(a[0]+(lat-a[1])*(b[0]-a[0])/(b[1]-a[1]) for a, b in edges if (a[1] > lat) != (b[1] > lat))
-        weight = math.cos(math.radians(lat))
-        for i in range(rows):
-            lon = west+(i+.5)*wide/rows
-            if sum(c < lon for c in cuts) % 2:
-                total += weight
-                done += weight*any(sites.inside(lat, lon, b) for b in boxes)
-    return done/total if total else None
+    parts = shape["coordinates"] if shape["type"] == "MultiPolygon" else [shape["coordinates"]]
+
+    def area(box=None):
+        return math.fsum((-1 if i else 1)*ring_area(r, box)
+                         for part in parts for i, r in enumerate(part))
+
+    total = area()
+    if total <= 0:
+        return None
+    share = math.fsum(area(b) for b in disjoint_boxes(boxes))/total
+    return round(max(0., min(1., share)), 10)
 
 
 def looked(book, key):
-    return [b for e in book["log"] if e["id"] == key and e["action"] in ("look", "exclude") for b in e.get("checked", [])]
+    return [b for e in current(book) if e["id"] == key and e["action"] in ("look", "exclude") for b in e.get("checked", [])]
 
 
 def below(book, key):
@@ -492,7 +543,7 @@ def check(book, folder):
     """Loose ends in the record."""
     table, gone = book["candidates"], excluded(book)
     kids = {c["parent"] for c in table.values()}
-    seen = {e["id"] for e in book["log"] if e["action"] in ("look", "exclude")}
+    seen = {e["id"] for e in current(book) if e["action"] in ("look", "exclude")}
     for c in book["clues"].values():
         if c["kind"] != "inferred":
             seen.update(k for side in LINKS for k in c[side])
@@ -674,11 +725,11 @@ def change(book, a, folder, ref):
             shape = {"type": "Point", "coordinates": [lon, lat]}
         elif a.bbox:
             shape = rectangle(a.bbox)
-        add(book, a.id, a.name or a.id, shape, a.parent, a.level, a.error_m, ref, a.replace)
-        return {"id": a.id}
+        moved = add(book, a.id, a.name or a.id, shape, a.parent, a.level, a.error_m, ref, a.replace)
+        return {"id": a.id, "warnings": [MOVED.format(a.id)] if moved else []}
     if a.cmd == "import":
         prefix = a.prefix or re.sub(r"[^\w-]+", "-", a.file.stem).strip("-") or "p"
-        ids, skipped = [], 0
+        ids, skipped, moved = [], 0, []
         for i, row in enumerate(places(a.file), 1):
             if a.top and len(ids) >= a.top:
                 break
@@ -687,12 +738,14 @@ def change(book, a, folder, ref):
                 continue
             name, shape, source_id, credit, extra, error, open_ = row
             ids.append(f"{prefix}-{i}")
-            add(book, ids[-1], name, shape, a.parent, a.level, error, reference(a.file, folder), a.replace,
-                source_id=source_id, attribution=credit, from_tool=extra, **({"unsettled": open_} if open_ else {}))
+            if add(book, ids[-1], name, shape, a.parent, a.level, error, reference(a.file, folder), a.replace,
+                   source_id=source_id, attribution=credit, from_tool=extra, **({"unsettled": open_} if open_ else {})):
+                moved.append(ids[-1])
         if not ids:
             raise ValueError("文件里没有可用的地点")
         return {"added": len(ids), "ids": ids if len(ids) <= 20 else [*ids[:3], "…", ids[-1]],
-                "warnings": [f"跳过 {skipped} 项，坐标为空"] if skipped else []}
+                "warnings": ([f"跳过 {skipped} 项，坐标为空"] if skipped else [])+(
+                    [MOVED.format("、".join(moved[:10])+("等" if len(moved) > 10 else ""))] if moved else [])}
     if a.cmd in ("clue", "link"):
         lists = {k: getattr(a, k) for k in LINKS}
         if a.cmd == "link":
@@ -741,7 +794,7 @@ def change(book, a, folder, ref):
         users += [k for k, q in book["questions"].items() if key in q["expect"]]
         if users:
             raise ValueError(f"{key} 还被 {'、'.join(users[:5])} 用到，先改那些记录。只是不再考虑的候选用 exclude")
-        log(book, "remove", key, before=table.pop(key))
+        retire(book, key, table.pop(key))
     return {"removed": a.ids}
 
 
